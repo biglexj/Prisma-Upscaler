@@ -1,0 +1,21 @@
+# Configuración para el servidor de prisma-upscaler en Linux
+host = "0.0.0.0"
+port = 8085
+
+# Clave de autenticación opcional. Si se deja vacía, no se exigirá token en la LAN.
+api_token = ""
+
+# Ruta al binario ejecutable (upscayl-bin o realesrgan-ncnn-vulkan)
+upscayl_bin = "/opt/prisma-upscaler/bin/upscayl-bin"
+
+# Directorio que contiene los modelos neuronales (.param y .bin)
+models_dir = "/opt/prisma-upscaler/models"
+
+# ID de la GPU a utilizar (0 suele ser la GPU NVIDIA en Linux, o 1 si hay integrada)
+gpu_id = 0
+
+# Máximo número de tareas simultáneas (se recomienda 1 para proteger la GPU y evitar OOM)
+max_concurrency = 1
+
+# Timeout máximo de procesamiento en segundos (por defecto 180s = 3 minutos)
+process_timeout_secs = 180

@@ -1,0 +1,16 @@
+[Unit]
+Description=Prisma Upscaler Server Daemon (NVIDIA Vulkan AI Service)
+After=network.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/prisma-upscaler
+Environment=PRISMA_CONFIG_FILE=/etc/prisma-upscaler/config.toml
+ExecStart=/usr/local/bin/prisma-upscaler-server
+Restart=always
+RestartSec=5
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

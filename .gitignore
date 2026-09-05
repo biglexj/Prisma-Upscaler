@@ -1,0 +1,16 @@
+/target
+**/*.rs.bk
+Cargo.lock
+
+# Runtime temp files
+temp/
+*.tmp
+*.log
+
+# Environment & configs
+.env
+config.toml
+
+# IDE
+.vscode/
+.idea/

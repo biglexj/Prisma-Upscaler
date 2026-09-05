@@ -1,0 +1,21 @@
+[package]
+name = "prisma-upscaler-server"
+version = "0.1.0"
+edition = "2021"
+authors = ["biglexj"]
+license = "MIT"
+description = "Microservicio Axum en Rust para inferencia y escalado remoto con NCNN Vulkan"
+
+[dependencies]
+axum = { version = "0.7", features = ["multipart"] }
+tokio = { version = "1.38", features = ["full"] }
+tower = { version = "0.4", features = ["util"] }
+tower-http = { version = "0.5", features = ["cors", "trace"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+toml = "0.8"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+uuid = { version = "1.10", features = ["v4"] }
+tempfile = "3.12"
+thiserror = "1.0"
