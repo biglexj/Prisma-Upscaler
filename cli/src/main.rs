@@ -10,15 +10,15 @@ use std::time::{Duration, Instant};
 #[command(
     name = "prisma-upscaler-cli",
     author = "biglexj",
-    version = "0.1.0",
-    about = "🚀 Cliente CLI de Prisma para escalado remoto de imágenes con IA en GPU Nvidia"
+    version = "0.2.0",
+    about = "🚀 Cliente CLI de Prisma para escalado remoto e inferencia por lotes con IA en GPU Nvidia"
 )]
 struct Args {
-    /// Ruta de la imagen de entrada a escalar
-    #[arg(value_name = "IMAGEN")]
+    /// Ruta de la imagen o carpeta para aumento por lotes (Batch Upscale)
+    #[arg(value_name = "ENTRADA")]
     input: Option<PathBuf>,
 
-    /// Ruta del archivo de salida (por defecto: <nombre>_upscaled_<scale>x.png)
+    /// Archivo o carpeta de destino de salida
     #[arg(short, long)]
     output: Option<PathBuf>,
 
@@ -35,7 +35,7 @@ struct Args {
         short = 'u',
         long,
         env = "PRISMA_UPSCALER_URL",
-        default_value = "http://localhost:8085"
+        default_value = "http://192.168.1.251:8085"
     )]
     server: String,
 
@@ -52,7 +52,7 @@ struct Args {
 async fn main() -> Result<()> {
     let args = Args::parse();
     let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(300))
+        .timeout(Duration::from_secs(600))
         .build()?;
 
     let server_url = args.server.trim_end_matches('/');
@@ -63,28 +63,51 @@ async fn main() -> Result<()> {
         return check_server_info(&client, server_url).await;
     }
 
-    // 2. Validar que se haya pasado un archivo de entrada
-    let input_path = match args.input {
+    // 2. Validar argumento de entrada
+    let input_path = match &args.input {
         Some(path) => path,
         None => {
-            println!("{}", "Error: Debes especificar una imagen de entrada o usar --info".red().bold());
-            println!("Ejemplo: {} foto.png -s 4 -m digital-art", "prisma-upscaler-cli".yellow());
+            println!("{}", "Error: Debes especificar una imagen o carpeta de entrada, o usar --info".red().bold());
+            println!("Ejemplo individual: {} foto.png -s 4 -m digital-art", "upscale".yellow());
+            println!("Ejemplo por lotes : {} .\\MisFotos\\ -s 4 -m digital-art", "upscale".yellow());
             std::process::exit(1);
         }
     };
 
     if !input_path.exists() {
-        bail!("El archivo de entrada no existe: {}", input_path.display());
+        bail!("La ruta de entrada no existe: {}", input_path.display());
     }
 
-    // 3. Determinar ruta de salida
-    let output_path = match args.output {
-        Some(out) => out,
-        None => generate_default_output_name(&input_path, args.scale),
+    // 3. Diferenciar entre modo directorio (Lotes) o archivo individual
+    if input_path.is_dir() {
+        process_batch(&client, server_url, input_path, &args).await
+    } else {
+        process_single_image(&client, server_url, input_path, args.output.as_deref(), &args).await
+    }
+}
+
+async fn process_single_image(
+    client: &reqwest::Client,
+    server_url: &str,
+    input_path: &Path,
+    output_override: Option<&Path>,
+    args: &Args,
+) -> Result<()> {
+    let output_path = match output_override {
+        Some(out) => {
+            if out.is_dir() {
+                let stem = input_path.file_stem().and_then(|s| s.to_str()).unwrap_or("output");
+                let ext = input_path.extension().and_then(|e| e.to_str()).unwrap_or("png");
+                out.join(format!("{}_upscaled_{}x.{}", stem, args.scale, ext))
+            } else {
+                out.to_path_buf()
+            }
+        }
+        None => generate_default_output_name(input_path, args.scale),
     };
 
     println!("{}", "==================================================".dimmed());
-    println!("  {} {}", "✨ PRISMA UPSCALER CLI".bold().cyan(), "v0.1.0".dimmed());
+    println!("  {} {}", "✨ PRISMA UPSCALER CLI".bold().cyan(), "v0.2.0".dimmed());
     println!("{}", "==================================================".dimmed());
     println!("  {} : {}", "Entrada".bold(), input_path.display().to_string().yellow());
     println!("  {}  : {}", "Salida".bold(), output_path.display().to_string().green());
@@ -93,7 +116,6 @@ async fn main() -> Result<()> {
     println!("  {} : {}", "Servidor".bold(), server_url.blue());
     println!("{}", "--------------------------------------------------".dimmed());
 
-    // 4. Iniciar spinner de progreso
     let spinner = ProgressBar::new_spinner();
     spinner.set_style(
         ProgressStyle::default_spinner()
@@ -101,10 +123,114 @@ async fn main() -> Result<()> {
             .template("{spinner:.green} {msg}")?,
     );
     spinner.enable_steady_tick(Duration::from_millis(80));
-    spinner.set_message("Cargando archivo y enviando al servidor remoto...");
+    spinner.set_message("Cargando imagen e iniciando inferencia en GPU Nvidia...");
 
     let start_time = Instant::now();
-    let file_bytes = tokio::fs::read(&input_path)
+    upload_and_upscale_image(client, server_url, input_path, &output_path, args.scale, &args.model, args.token.as_deref()).await?;
+    let elapsed = start_time.elapsed();
+
+    spinner.finish_and_clear();
+
+    println!("{}", "🎉 ¡Escalado completado con éxito al 10,000 millones por ciento!".green().bold());
+    println!("  ⏱️  Tiempo total : {:.2} segundos", elapsed.as_secs_f64());
+    println!("  📁 Guardado en   : {}", output_path.display().to_string().bold());
+    println!("{}", "==================================================".dimmed());
+
+    Ok(())
+}
+
+async fn process_batch(
+    client: &reqwest::Client,
+    server_url: &str,
+    input_dir: &Path,
+    args: &Args,
+) -> Result<()> {
+    // Buscar archivos de imagen compatibles
+    let valid_extensions = ["png", "jpg", "jpeg", "webp"];
+    let mut image_files: Vec<PathBuf> = Vec::new();
+
+    for entry in std::fs::read_dir(input_dir)? {
+        let entry = entry?;
+        let path = entry.path();
+        if path.is_file() {
+            if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
+                if valid_extensions.contains(&ext.to_lowercase().as_str()) {
+                    // Evitar reprocesar archivos ya escalados
+                    let file_name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+                    if !file_name.contains("_upscaled_") {
+                        image_files.push(path);
+                    }
+                }
+            }
+        }
+    }
+
+    if image_files.is_empty() {
+        bail!("No se encontraron imágenes (.png, .jpg, .webp) en el directorio: {}", input_dir.display());
+    }
+
+    // Carpeta de salida para el lote
+    let output_dir = match &args.output {
+        Some(out) => out.clone(),
+        None => input_dir.join(format!("upscaled_{}x", args.scale)),
+    };
+
+    if !output_dir.exists() {
+        std::fs::create_dir_all(&output_dir)?;
+    }
+
+    println!("{}", "==================================================".dimmed());
+    println!("  {} {}", "📦 PRISMA UPSCALER - AUMENTO POR LOTES".bold().cyan(), "v0.2.0".dimmed());
+    println!("{}", "==================================================".dimmed());
+    println!("  {} : {}", "Carpeta Origen".bold(), input_dir.display().to_string().yellow());
+    println!("  {} : {}", "Carpeta Salida".bold(), output_dir.display().to_string().green());
+    println!("  {} : {} imágenes", "Total Lote".bold(), image_files.len().to_string().cyan().bold());
+    println!("  {} : {}x | {}", "Configuración".bold(), args.scale, args.model);
+    println!("  {} : {}", "Servidor".bold(), server_url.blue());
+    println!("{}", "--------------------------------------------------".dimmed());
+
+    let batch_start = Instant::now();
+    let total = image_files.len();
+
+    for (index, file_path) in image_files.iter().enumerate() {
+        let current_num = index + 1;
+        let file_name = file_path.file_name().and_then(|n| n.to_str()).unwrap_or("image");
+        let dest_file = output_dir.join(file_name);
+
+        print!("[{}/{}] Escalando: {} ... ", current_num, total, file_name.yellow());
+
+        let start_item = Instant::now();
+        match upload_and_upscale_image(client, server_url, file_path, &dest_file, args.scale, &args.model, args.token.as_deref()).await {
+            Ok(_) => {
+                let duration = start_item.elapsed().as_secs_f64();
+                println!("{} ({:.1}s)", "✓ LISTO".green().bold(), duration);
+            }
+            Err(e) => {
+                println!("{} ({})", "✗ ERROR".red().bold(), e);
+            }
+        }
+    }
+
+    let total_elapsed = batch_start.elapsed();
+    println!("{}", "==================================================".dimmed());
+    println!("🎉 ¡Proceso por lotes finalizado al 10,000 millones por ciento!");
+    println!("  ⏱️  Tiempo total : {:.2} segundos", total_elapsed.as_secs_f64());
+    println!("  📁 Resultados en : {}", output_dir.display().to_string().bold());
+    println!("{}", "==================================================".dimmed());
+
+    Ok(())
+}
+
+async fn upload_and_upscale_image(
+    client: &reqwest::Client,
+    server_url: &str,
+    input_path: &Path,
+    output_path: &Path,
+    scale: u32,
+    model: &str,
+    token: Option<&str>,
+) -> Result<()> {
+    let file_bytes = tokio::fs::read(input_path)
         .await
         .with_context(|| format!("No se pudo leer {}", input_path.display()))?;
 
@@ -120,46 +246,40 @@ async fn main() -> Result<()> {
 
     let form = Form::new()
         .part("image", part)
-        .text("scale", args.scale.to_string())
-        .text("model", args.model.clone());
+        .text("scale", scale.to_string())
+        .text("model", model.to_string());
 
     let upscale_endpoint = format!("{}/api/v1/upscale", server_url);
     let mut req = client.post(&upscale_endpoint).multipart(form);
 
-    if let Some(token) = &args.token {
-        req = req.header("X-Prisma-Token", token);
+    if let Some(t) = token {
+        req = req.header("X-Prisma-Token", t);
     }
-
-    spinner.set_message("Procesando inferencia con IA en la GPU remota (esto puede tomar unos segundos)...");
 
     let response = req.send().await.with_context(|| {
         format!(
-            "No se pudo conectar con el servidor en {}. ¿Está encendida la laptop y corriendo el servicio?",
+            "No se pudo conectar con el servidor en {}. ¿Está activa la laptop?",
             server_url
         )
     })?;
 
     let status = response.status();
     if !status.is_success() {
-        spinner.finish_and_clear();
         let err_body = response.text().await.unwrap_or_else(|_| "Sin respuesta".into());
         bail!("El servidor retornó un error [{}]: {}", status, err_body);
     }
 
-    spinner.set_message("Recibiendo imagen restaurada y guardando en disco...");
     let result_bytes = response.bytes().await?;
 
-    tokio::fs::write(&output_path, &result_bytes)
+    if let Some(parent) = output_path.parent() {
+        if !parent.exists() {
+            tokio::fs::create_dir_all(parent).await?;
+        }
+    }
+
+    tokio::fs::write(output_path, &result_bytes)
         .await
         .with_context(|| format!("No se pudo guardar la imagen en {}", output_path.display()))?;
-
-    let elapsed = start_time.elapsed();
-    spinner.finish_and_clear();
-
-    println!("{}", "🎉 ¡Escalado completado con éxito al 10,000 millones por ciento!".green().bold());
-    println!("  ⏱️  Tiempo total : {:.2} segundos", elapsed.as_secs_f64());
-    println!("  📁 Guardado en   : {}", output_path.display().to_string().bold());
-    println!("{}", "==================================================".dimmed());
 
     Ok(())
 }
