@@ -2,7 +2,7 @@ mod config;
 mod upscaler;
 
 use axum::{
-    extract::{Multipart, State},
+    extract::{DefaultBodyLimit, Multipart, State},
     http::{HeaderMap, StatusCode},
     response::{IntoResponse, Response},
     routing::{get, post},
@@ -68,6 +68,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .route("/health", get(health_check))
         .route("/api/v1/models", get(list_models))
         .route("/api/v1/upscale", post(handle_upscale))
+        .layer(DefaultBodyLimit::max(100 * 1024 * 1024)) // 100 MiB para soportar imágenes grandes
         .layer(cors)
         .layer(TraceLayer::new_for_http())
         .with_state(state);
