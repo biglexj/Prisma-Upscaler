@@ -94,7 +94,13 @@ if [ -n "$SUDO_USER" ] && sudo -u "$SUDO_USER" command -v cargo &>/dev/null; the
   BUILD_CMD="sudo -u $SUDO_USER cargo build --release -p prisma-upscaler-server"
 fi
 
-if command -v cargo &> /dev/null || ([ -n "$SUDO_USER" ] && sudo -u "$SUDO_USER" command -v cargo &>/dev/null); then
+# Si ya existe el binario pre-compilado, usarlo directamente
+if [ -f "$PROJECT_ROOT/target/release/prisma-upscaler-server" ]; then
+  echo -e "${GREEN}✓ Usando binario pre-compilado en target/release${NC}"
+  cp "$PROJECT_ROOT/target/release/prisma-upscaler-server" "/usr/local/bin/prisma-upscaler-server"
+  chmod +x "/usr/local/bin/prisma-upscaler-server"
+  echo -e "${GREEN}✓ Binario instalado en /usr/local/bin/prisma-upscaler-server${NC}"
+elif command -v cargo &> /dev/null || ([ -n "$SUDO_USER" ] && sudo -u "$SUDO_USER" command -v cargo &>/dev/null); then
   echo "Compilando binario de servidor con Cargo (Release)..."
   cd "$PROJECT_ROOT"
   eval "$BUILD_CMD"
