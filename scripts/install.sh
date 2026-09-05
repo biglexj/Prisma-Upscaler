@@ -77,10 +77,27 @@ echo -e "\n${YELLOW}[5/6] Compilando e instalando prisma-upscaler-server...${NC}
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
 
-if command -v cargo &> /dev/null; then
+# Asegurar toolchain stable en rustup (tanto root como usuario sudo)
+if command -v rustup &> /dev/null; then
+  rustup default stable 2>/dev/null || true
+fi
+
+if [ -n "$SUDO_USER" ] && id "$SUDO_USER" &>/dev/null; then
+  if sudo -u "$SUDO_USER" command -v rustup &>/dev/null; then
+    sudo -u "$SUDO_USER" rustup default stable 2>/dev/null || true
+  fi
+fi
+
+# Detectar comando de cargo adecuado
+BUILD_CMD="cargo build --release -p prisma-upscaler-server"
+if [ -n "$SUDO_USER" ] && sudo -u "$SUDO_USER" command -v cargo &>/dev/null; then
+  BUILD_CMD="sudo -u $SUDO_USER cargo build --release -p prisma-upscaler-server"
+fi
+
+if command -v cargo &> /dev/null || ([ -n "$SUDO_USER" ] && sudo -u "$SUDO_USER" command -v cargo &>/dev/null); then
   echo "Compilando binario de servidor con Cargo (Release)..."
   cd "$PROJECT_ROOT"
-  cargo build --release -p prisma-upscaler-server
+  eval "$BUILD_CMD"
   cp "$PROJECT_ROOT/target/release/prisma-upscaler-server" "/usr/local/bin/prisma-upscaler-server"
   chmod +x "/usr/local/bin/prisma-upscaler-server"
   echo -e "${GREEN}✓ Binario instalado en /usr/local/bin/prisma-upscaler-server${NC}"
