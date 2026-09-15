@@ -3,7 +3,8 @@ export interface AIModel {
   name: string;
   description: string;
   scales: number[];
-  category?: "photo" | "anime" | "restore" | "sharp";
+  category?: "photo" | "anime" | "restore" | "sharp" | "compact" | "general";
+  arch?: string;
   aliases?: string[];
 }
 
@@ -16,6 +17,16 @@ export interface ServerHealth {
   max_concurrency: number;
   engine_ready: boolean;
   models_ready: boolean;
+  is_local_engine?: boolean;
+}
+
+export interface LocalEngineInfo {
+  installed: boolean;
+  engine_dir: string;
+  binary_path: string;
+  models_dir: string;
+  models: string[];
+  onnx_models?: string[];
 }
 
 export interface BatchItem {
@@ -35,3 +46,23 @@ export interface UpscaleSettings {
   model: string;
   outputFolder: string | null; // null = same directory
 }
+
+export interface UpdateRelease {
+  version: string;
+  downloadUrl: string;
+  releasePageUrl: string;
+  body: string;
+}
+
+export const APP_VERSION = "1.0.0";
+export const GITHUB_REPO = "biglexj/prisma-upscaler";
+export const OFFICIAL_SITE_URL = "https://www.biglexj.com/";
+export const DONATIONS_URL = "https://www.biglexj.com/donaciones";
+export const BUYMEACOFFEE_URL = "https://buymeacoffee.com/biglexj";
+export const AUTHOR_GITHUB_URL = "https://github.com/biglexj";
+export const REPO_URL = "https://github.com/biglexj/prisma-upscaler";
+export const OPENMODELDB_URL = "https://openmodeldb.info/";
+export const HUGGINGFACE_URL = "https://huggingface.co/models?pipeline_tag=image-to-image&sort=trending";
+export const DOCS_DEPLOYMENT_URL = "https://github.com/biglexj/prisma-upscaler/blob/main/docs/DEPLOYMENT_GUIDE.md";
+export const DOCS_LOCAL_SETUP_URL = "https://github.com/biglexj/prisma-upscaler/blob/main/docs/DEPLOYMENT_GUIDE.md#modalidad-1-ejecución-100-local-tu-propia-pc";
+export const DOCS_REMOTE_SETUP_URL = "https://github.com/biglexj/prisma-upscaler/blob/main/docs/DEPLOYMENT_GUIDE.md#modalidad-2-servidor-remoto--vps-en-la-nube";

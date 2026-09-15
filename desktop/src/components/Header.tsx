@@ -1,17 +1,21 @@
 import React from "react";
-import { ServerHealth } from "../services/types";
-import { Sparkles, Settings, Activity, Cpu } from "lucide-react";
+import { ServerHealth, APP_VERSION } from "../services/types";
+import { Sparkles, Settings, Activity, Cpu, RefreshCw } from "lucide-react";
 
 interface HeaderProps {
   serverHealth: ServerHealth | null;
   serverUrl: string;
   onOpenSettings: () => void;
+  onCheckUpdates?: () => void;
+  isCheckingUpdate?: boolean;
 }
 
 export const Header: React.FC<HeaderProps> = ({
   serverHealth,
-  serverUrl,
+  serverUrl: _serverUrl,
   onOpenSettings,
+  onCheckUpdates,
+  isCheckingUpdate,
 }) => {
   const isOnline = serverHealth?.status === "ready";
 
@@ -19,15 +23,28 @@ export const Header: React.FC<HeaderProps> = ({
     <header className="header-container">
       <div className="header-brand">
         <div className="brand-icon">
-          <Sparkles className="icon-sparkle" size={20} />
+          <img
+            src="/icon/icon.png"
+            alt="Prisma Upscaler"
+            className="brand-logo-img"
+          />
         </div>
         <div className="brand-info">
           <div className="brand-title-row">
             <span className="brand-title">PRISMA</span>
             <span className="brand-tag">UPSCALER</span>
-            <span className="version-pill">v2.15</span>
+            <span
+              className="version-pill clickable-pill"
+              onClick={onCheckUpdates}
+              title="Comprobar actualizaciones"
+            >
+              v{APP_VERSION}
+              {isCheckingUpdate && (
+                <RefreshCw size={10} className="animate-spin ml-1" />
+              )}
+            </span>
           </div>
-          <span className="brand-sub">Super-resolución neuronal remota</span>
+          <span className="brand-sub">Super-resolución neuronal con IA</span>
         </div>
       </div>
 
@@ -36,15 +53,17 @@ export const Header: React.FC<HeaderProps> = ({
         <button
           className={`server-status-pill ${isOnline ? "online" : "offline"}`}
           onClick={onOpenSettings}
-          title="Ver detalles del servidor"
+          title="Ver estado del motor de IA y configuración"
         >
           <span className="status-dot" />
           <span className="status-label">
-            {isOnline ? "GPU Lista" : "Desconectado"}
+            {isOnline
+              ? (serverHealth?.is_local_engine ? "Motor Local" : "GPU Lista")
+              : "Sin Motor"}
           </span>
           {isOnline && serverHealth && (
             <span className="status-chip">
-              <Cpu size={12} /> GPU {serverHealth.gpu_id}
+              <Cpu size={12} /> {serverHealth.is_local_engine ? "Vulkan" : `GPU ${serverHealth.gpu_id}`}
             </span>
           )}
           {isOnline && serverHealth?.active_jobs ? (

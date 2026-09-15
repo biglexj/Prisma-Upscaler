@@ -7,6 +7,8 @@ import {
   AlertCircle,
   FolderOpen,
   Sparkles,
+  Trash2,
+  X,
 } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
 
@@ -16,6 +18,8 @@ interface BatchViewProps {
   isProcessing: boolean;
   outputFolder: string;
   onOpenFolder: () => void;
+  onClearBatch?: () => void;
+  onRemoveItem?: (id: string) => void;
 }
 
 export const BatchView: React.FC<BatchViewProps> = ({
@@ -24,6 +28,8 @@ export const BatchView: React.FC<BatchViewProps> = ({
   isProcessing,
   outputFolder,
   onOpenFolder,
+  onClearBatch,
+  onRemoveItem,
 }) => {
   const completedCount = items.filter((i) => i.status === "done").length;
   const errorCount = items.filter((i) => i.status === "error").length;
@@ -53,10 +59,22 @@ export const BatchView: React.FC<BatchViewProps> = ({
             </div>
           </div>
 
-          <button className="tool-btn primary" onClick={onOpenFolder}>
-            <FolderOpen size={16} />
-            <span>Abrir carpeta de salida</span>
-          </button>
+          <div className="batch-actions-row">
+            {onClearBatch && items.length > 0 && !isProcessing && (
+              <button
+                type="button"
+                className="tool-btn secondary"
+                onClick={onClearBatch}
+                title="Vaciar toda la cola de imágenes"
+              >
+                <span>Limpiar cola</span>
+              </button>
+            )}
+            <button className="tool-btn primary" onClick={onOpenFolder}>
+              <FolderOpen size={16} />
+              <span>Abrir carpeta de salida</span>
+            </button>
+          </div>
         </div>
 
         {/* Barra de progreso global */}
@@ -121,6 +139,19 @@ export const BatchView: React.FC<BatchViewProps> = ({
                     <span className="badge error" title={item.errorMessage}>
                       <AlertCircle size={12} /> Error
                     </span>
+                  )}
+                  {onRemoveItem && !isProcessing && item.status === "pending" && (
+                    <button
+                      type="button"
+                      className="batch-item-remove-btn"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onRemoveItem(item.id);
+                      }}
+                      title="Quitar este archivo del lote"
+                    >
+                      <X size={13} />
+                    </button>
                   )}
                 </div>
               </div>

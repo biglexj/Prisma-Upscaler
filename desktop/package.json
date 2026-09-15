@@ -1,15 +1,31 @@
 {
   "name": "prisma-upscaler-desktop",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.0.1",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
+    "build:web": "tsc && vite build",
+    "build:desktop": "tauri build",
+    "build:app": "tauri build",
+    "build:tauri": "tauri build",
+    "build:debug": "tauri build --debug",
+    "icons:generate": "bun ../scripts/generate-icons.ts",
+    "compile": "bun run build",
+    "compile:web": "tsc && vite build",
+    "compile:desktop": "tauri build",
+    "compile:debug": "tauri build --debug",
+    "compile:check": "tsc",
+    "check": "tsc",
     "preview": "vite preview",
     "tauri": "tauri",
     "tauri:dev": "tauri dev",
-    "tauri:build": "tauri build"
+    "tauri:build": "tauri build",
+    "tauri:build:debug": "tauri build --debug",
+    "release": "powershell -ExecutionPolicy Bypass -File ../scripts/release/build-release.ps1 -LocalOnly",
+    "release:local": "powershell -ExecutionPolicy Bypass -File ../scripts/release/build-release.ps1 -LocalOnly",
+    "release:publish": "powershell -ExecutionPolicy Bypass -File ../scripts/release/build-release.ps1"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.2.0",

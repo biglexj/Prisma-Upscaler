@@ -10,6 +10,9 @@ temp/
 # Environment & configs
 .env
 config.toml
+config.local.toml
+engine/
+desktop/src-tauri/engine/
 
 # Frontend & Node
 node_modules/
@@ -19,4 +22,7 @@ dist/
 # IDE
 .vscode/
 .idea/
+
+release/
+bin/
 

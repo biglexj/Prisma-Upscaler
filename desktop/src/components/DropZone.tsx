@@ -4,16 +4,39 @@ import { UploadCloud, Image as ImageIcon, Clipboard, Sparkles } from "lucide-rea
 interface DropZoneProps {
   onSelectFile: () => void;
   isDraggingOver: boolean;
+  onDropFiles?: (files: FileList) => void;
+  isLocalEngine?: boolean;
 }
 
 export const DropZone: React.FC<DropZoneProps> = ({
   onSelectFile,
   isDraggingOver,
+  onDropFiles,
+  isLocalEngine,
 }) => {
+  const handleDragOver = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.dataTransfer) {
+      e.dataTransfer.dropEffect = "copy";
+    }
+  };
+
+  const handleDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.dataTransfer?.files && e.dataTransfer.files.length > 0) {
+      onDropFiles?.(e.dataTransfer.files);
+    }
+  };
+
   return (
     <div
       className={`dropzone-container ${isDraggingOver ? "dragging-over" : ""}`}
       onClick={onSelectFile}
+      onDragOver={handleDragOver}
+      onDragEnter={handleDragOver}
+      onDrop={handleDrop}
     >
       <div className="dropzone-card animate-fade-in">
         <div className="dropzone-icon-bubble">
@@ -33,7 +56,7 @@ export const DropZone: React.FC<DropZoneProps> = ({
             <ImageIcon size={13} /> Hasta 100 MB
           </span>
           <span className="dropzone-chip highlight">
-            <Sparkles size={13} /> GPU Remota NVIDIA
+            <Sparkles size={13} /> {isLocalEngine ? "GPU Vulkan Local" : "Aceleración por GPU"}
           </span>
         </div>
 

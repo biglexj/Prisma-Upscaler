@@ -1,6 +1,6 @@
 [package]
 name = "prisma-upscaler-desktop"
-version = "0.1.0"
+version = "1.0.0"
 description = "Prisma Upscaler Desktop GUI"
 authors = ["biglexj"]
 license = "MIT"
@@ -23,3 +23,4 @@ tokio = { version = "1", features = ["full"] }
 reqwest = { version = "0.12", features = ["multipart", "stream", "json"] }
 walkdir = "2"
 base64 = "0.22"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }

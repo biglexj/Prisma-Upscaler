@@ -1,8 +1,50 @@
-# 🚀 Prisma Upscaler
+# 🚀 Prisma Upscaler — v1.0.0
 
-> **Microservicio y CLI en Rust para escalado e inferencia de imágenes con IA en GPU remota (NVIDIA Vulkan / NCNN).**
+<div align="center">
 
-Este proyecto permite desacoplar la carga pesada de inferencia de tu estación de trabajo (ej. Windows con AMD u otro hardware) delegando el procesamiento a un nodo o laptop dedicada con GPU NVIDIA y Linux sin sobrecalentarla ni saturar su memoria.
+**Suite de super-resolución e inferencia neuronal de imágenes con aceleración por GPU local (NVIDIA, AMD Radeon e Intel Vulkan) o nodo remoto dedicado (Linux Axum) y clientes nativos para Windows.**
+
+[![Version](https://img.shields.io/badge/version-1.0.0-6366f1.svg?style=flat-square)](https://github.com/biglexj/prisma-upscaler/releases)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](LICENSE)
+[![Platform: Windows & Linux](https://img.shields.io/badge/Platform-Windows%2011%20%7C%20Linux%20NVIDIA%20%7C%20AMD%20Radeon-0078d4.svg?style=flat-square)](https://github.com/biglexj/prisma-upscaler)
+[![Tech Stack](https://img.shields.io/badge/Stack-Tauri%20v2%20%7C%20React%2019%20%7C%20Rust%20Axum%20%7C%20NCNN%20Vulkan-orange.svg?style=flat-square)](https://github.com/biglexj/prisma-upscaler)
+
+[Novedades](RELEASE_NOTES.md) • [Descargar](https://github.com/biglexj/prisma-upscaler/releases) • [Hoja de Ruta](ROADMAP.md) • [Apoyar el Proyecto](https://www.biglexj.com/donaciones)
+
+</div>
+
+---
+
+## 📸 Capturas de Pantalla
+
+<div align="center">
+
+### Comparador Interactivo Antes / Después (Split-Slider 4K Ultra HD)
+<img src="docs/screenshots/03-comparador-antes-despues.png" alt="Comparador interactivo Antes / Después" width="850" />
+
+<br/><br/>
+
+| Pantalla Inicial (DropZone) | Imagen Cargada para Procesar |
+| :---: | :---: |
+| <img src="docs/screenshots/01-pantalla-principal.png" alt="Pantalla Inicial" width="420" /> | <img src="docs/screenshots/02-imagen-cargada.png" alt="Imagen Cargada" width="420" /> |
+
+<br/>
+
+### Panel de Configuración: Motor NCNN Vulkan Local & Servidor Dedicado
+<img src="docs/screenshots/04-configuracion-motor-ia.png" alt="Configuración del Motor de IA" width="720" />
+
+</div>
+
+---
+
+## 🌟 Descripción
+
+**Prisma Upscaler** es una suite moderna y modular de super-resolución de imágenes con redes neuronales convolucionales. Ofrece **dos modalidades de inferencia**:
+
+1. **⚡ Motor Local Vulkan Nativo (1-Clic):** Procesa directamente en tu PC mediante aceleración por hardware Vulkan. Compatible de forma universal con GPUs **NVIDIA**, **AMD Radeon** (incluyendo iGPUs como Radeon 780M / 680M con tiling adaptativo de memoria segura) e **Intel Graphics**, sin dependencias complejas de Python.
+2. **🌐 Servidor Dedicado / Nodo Remoto (Linux Axum):** Permite desacoplar el trabajo pesado de inferencia delegándolo de forma transparente a una laptop o nodo secundario equipado con GPU NVIDIA bajo Linux, protegiendo tu estación de trabajo de estrés térmico y saturación de VRAM.
+
+Incluye una aplicación de escritorio nativa para Windows (Tauri v2 + React 19), una herramienta CLI de línea de comandos en Rust para automatizaciones y un microservicio asíncrono en Axum protegido por un semáforo de concurrencia unitario.
 
 ---
 
@@ -10,52 +52,84 @@ Este proyecto permite desacoplar la carga pesada de inferencia de tu estación d
 
 ```
 ┌────────────────────────────────────────────────────────┐
-│                   CLIENTE (Windows)                    │
+│                  CLIENTES (Windows)                    │
 │                                                        │
-│   • CLI: prisma-upscaler-cli foto.png -s 4            │
-│   • O integración futura con Prisma (fetch HTTP)       │
-└─────────────────────────┬──────────────────────────────┘
-                          │
-                   HTTP POST /api/v1/upscale
-                   (Multipart stream de imagen)
-                          │
-                          ▼
-┌────────────────────────────────────────────────────────┐
-│                SERVIDOR (Laptop Linux)                 │
-│                                                        │
-│   • Rust Axum Daemon (~10 MB RAM en reposo)           │
-│   • Semáforo de Concurrencia = 1 (Anti-OOM / Térmico) │
-│   • upscayl-bin / realesrgan-ncnn-vulkan (GPU Nvidia)  │
-└────────────────────────────────────────────────────────┘
+│   • Prisma Upscaler GUI: Panel de control y preview    │
+│   • CLI Terminal: upscale foto.png -s 4 -m anime       │
+│   • Módulo Local Prisma: Llamadas directas en 1-clic   │
+│     (Configuración compartida, sin abrir GUI)          │
+└───────────────┬────────────────────────┬───────────────┘
+                │                        │
+       [Inferencia Local]        [Inferencia Remota]
+      Llamada nativa NCNN       HTTP POST /api/v1/upscale
+                │                        │
+                ▼                        ▼
+┌──────────────────────────┐ ┌──────────────────────────┐
+│  MOTOR LOCAL VULKAN      │ │  NODO REMOTO DEDICADO    │
+│  (Esta PC Windows)       │ │  (Linux Axum + GPU)      │
+│  • NVIDIA / AMD / Intel  │ │  • Semáforo Concurrencia=1│
+│  • Tiling Adaptativo 64  │ │  • Daemon systemd        │
+│  • Zero-Setup en 1-Clic  │ │  • Hub Aurora Synapse    │
+└──────────────────────────┘ └──────────────────────────┘
 ```
 
 ---
 
-## ⚡ 1. Instalación en la Laptop (Linux + NVIDIA)
+## ✨ Características Principales
 
-En tu laptop con Linux (Ubuntu, Debian, Arch o Fedora) y tarjeta NVIDIA:
+### ⚡ 1. Motor Local Vulkan Nativo (Zero-Setup en 1-Clic)
+- **Aceleración Universal por Hardware:** Compatible de forma nativa en Windows con GPUs **NVIDIA**, **AMD Radeon** (incluyendo iGPUs como Radeon 780M / 680M / Vega) e **Intel Graphics**.
+- **Tiling Adaptativo Anti-OOM:** Algoritmo dinámico de teselado que ejecuta la inferencia en bloques seguros (`-t 64` con degradación automática a `-t 32`), previniendo fallos de asignación de memoria Vulkan (`vkAllocateMemory failed`) en GPUs integradas o con memoria compartida.
+- **Instalación y Gestión Integrada:** Descarga, verificación y actualización del motor local y modelos neuronales en un solo clic desde el panel de Ajustes, sin requerir Python, PyTorch ni CUDA manual.
 
-### Paso 1: Clonar el repositorio
+### 🖥️ 2. Interfaz de Escritorio Nativa (Windows)
+- **Comparador Deslizante Antes/Después:** Visualizador interactivo de pantalla dividida con zoom panorámico de hasta 800% y desplazamiento suave.
+- **Procesamiento por Lotes:** Selección de carpetas completas con cola inteligente de trabajo, reporte de tiempos por imagen y apertura directa de la carpeta de resultados.
+- **Arrastrar y Soltar Nativo:** Intercepción Win32 OLE de archivos (`.png`, `.jpg`, `.jpeg`, `.webp`) y carpetas.
+- **Pegado Rápido con `Ctrl+V`:** Pega capturas de pantalla directamente desde el portapapeles de Windows para procesarlas de inmediato.
+- **Auto-actualizador Integrado:** Detección automática y no intrusiva de versiones desde GitHub Releases con descarga del instalador unificado.
+
+### 💻 3. Cliente de Línea de Comandos (`upscale`)
+- Binario en Rust ultraligero y autónomo para PowerShell o scripts por lotes.
+- Detección automática del servidor mediante la variable de entorno `PRISMA_UPSCALER_URL`.
+- Soporte para selección de factores de escala (2x, 3x, 4x) y modelos de IA.
+- Instalador automatizado en 1 clic (`install-cli.bat`) que lo registra en el `PATH` de Windows.
+
+### ⚡ 4. Microservicio de Inferencia (Axum + NCNN Vulkan)
+- **Seguridad Térmica:** Semáforo que limita estrictamente la inferencia a 1 trabajo a la vez, impidiendo bloqueos por falta de memoria VRAM (OOM) o recalentamiento.
+- **Eficiencia Extrema:** Servicio Axum en Rust con consumo inferior a 15 MB de RAM en estado inactivo.
+- **Despliegue con un Comando:** Script `install.sh` que descarga binarios, modelos y deja el servicio corriendo como daemon permanente de `systemd`.
+
+### 🌐 5. Ecosistema Biglex (Prisma & Aurora Synapse)
+- **Módulo Local para Prisma Media Station**: Prisma Upscaler administra la configuración centralizada del motor (URL, tokens, modelos preferidos). Desde **Prisma**, los usuarios pueden ejecutar super-resolución de fotos o capturas de vídeo en segundo plano sin necesidad de abrir la aplicación gráfica de Prisma Upscaler.
+- **Aurora Synapse Hub**: Integración como microservicio neuronal registrado dentro de la plataforma y red de agentes de Aurora para escalado distribuido y telemetría unificada.
+
+---
+
+## 🚀 Guía de Instalación y Uso
+
+### 1. Servidor de Inferencia (Laptop / Nodo Linux con NVIDIA)
+
+Ejecuta en la máquina Linux con GPU NVIDIA:
+
 ```bash
+# 1. Clonar el repositorio
 git clone https://github.com/biglexj/prisma-upscaler.git
 cd prisma-upscaler
-```
 
-### Paso 2: Ejecutar el instalador automatizado
-El script descarga el motor NCNN, los modelos, compila el servidor en Rust y lo deja configurado como servicio `systemd` permanente:
-```bash
+# 2. Ejecutar instalador automatizado
 chmod +x scripts/install.sh
 sudo ./scripts/install.sh
 ```
 
-El script dejará el servicio corriendo en segundo plano:
-- **Puerto:** `8085`
+El script configurará:
+- **Puerto predeterminado:** `8085`
 - **Servicio systemd:** `prisma-upscaler.service`
 - **Configuración:** `/etc/prisma-upscaler/config.toml`
 
-### Comandos de mantenimiento útiles en Linux:
+#### Comandos útiles de mantenimiento:
 ```bash
-# Ver estado del servicio
+# Comprobar estado del servicio
 sudo systemctl status prisma-upscaler
 
 # Ver logs de inferencia en tiempo real
@@ -67,76 +141,69 @@ sudo systemctl restart prisma-upscaler
 
 ---
 
-## 💻 2. Uso desde tu PC de Trabajo (Windows)
+### 2. Cliente de Escritorio (Windows)
 
-### Opción A: Con el CLI en Rust (`prisma-upscaler-cli`)
+1. Descarga el instalador oficial o ejecutable desde [GitHub Releases](https://github.com/biglexj/prisma-upscaler/releases).
+2. O compila localmente de forma 100% autónoma con PowerShell:
+   ```powershell
+   .\scripts\publish-local.ps1
+   ```
+3. Ejecuta `bin\prisma-upscaler.exe` o `bin\prisma-upscaler-desktop.exe`.
+4. Configura la dirección del servidor en **Ajustes** (icono ⚙️):
+   - **Modo Local:** Elige el preset `Local (localhost)` (`http://localhost:8085`).
+   - **Modo Remoto / VPS:** Introduce la IP o dominio de tu servidor (`http://tu-servidor-ip:8085` o `https://upscaler.tu-dominio.com`).
+   - Para instrucciones completas de instalación local o despliegue en VPS (RunPod, Vast.ai, Hetzner, etc.), consulta la [Guía de Despliegue e Instalación](docs/DEPLOYMENT_GUIDE.md).
 
-Compila el cliente en tu PC o usa el binario:
-```bash
-cargo build --release -p prisma-upscaler-cli
+---
+
+### 3. Cliente CLI (`prisma-upscaler-cli` / `upscale`)
+
+Puedes invocar el CLI desde cualquier terminal una vez compilado en `bin/`:
+
+```powershell
+# Comprobar estado del servidor y GPU
+upscale --info --server http://localhost:8085
+
+# Escalar una fotografía a 4x (servidor local o remoto)
+upscale foto.png --server http://localhost:8085
+
+# Escalar con servidor remoto protegido por token
+upscale foto.png -u http://192.168.1.100:8085 -t "tu_token" -s 4 -m realesrgan-x4plus-anime
+
+# Escalar arte digital / anime a 4x con nombre de salida
+upscale dibujo.png -s 4 -m digital-art -o dibujo_4k.png
 ```
 
-#### Comprobar conexión y estado de la GPU:
-```bash
-prisma-upscaler-cli --info --server http://192.168.1.50:8085
-```
-
-#### Escalar una imagen:
-```bash
-# Escalar 4x con modelo de fotografía general
-prisma-upscaler-cli mi_foto.png --server http://192.168.1.50:8085
-
-# Escalar arte digital / anime
-prisma-upscaler-cli dibujo.png -s 4 -m digital-art --server http://192.168.1.50:8085 -o dibujo_4k.png
-```
-
-> **Tip:** Puedes definir la variable de entorno en tu PowerShell para no escribir `--server` cada vez:
+> **Consejo:** Define variables de entorno para no tener que especificar `--server` ni `--token` en cada comando:
 > ```powershell
-> $env:PRISMA_UPSCALER_URL = "http://192.168.1.50:8085"
+> [Environment]::SetEnvironmentVariable("PRISMA_UPSCALER_URL", "http://localhost:8085", "User")
+> [Environment]::SetEnvironmentVariable("PRISMA_UPSCALER_TOKEN", "tu_token_opcional", "User")
 > ```
 
 ---
 
-## 📡 3. Especificación de la API (Para integración con Prisma)
+## 📘 Guía Completa de Despliegue y Conexión
 
-Cualquier cliente puede consumir el servicio mediante llamadas HTTP estándar:
+Para una explicación paso a paso sobre cómo instalar las dependencias locales en Windows/Linux o alquilar y configurar un VPS con GPU en la nube (RunPod, Vast.ai, Hetzner, AWS), consulta:
 
-### `GET /health`
-Devuelve el estado de disponibilidad del motor y la GPU:
-```json
-{
-  "status": "ready",
-  "service": "prisma-upscaler-server",
-  "version": "0.1.0",
-  "gpu_id": 0,
-  "active_jobs": 0,
-  "max_concurrency": 1,
-  "engine_ready": true,
-  "models_ready": true
-}
-```
-
-### `GET /api/v1/models`
-Lista los modelos disponibles (`realesrgan-x4plus`, `realesrgan-x4plus-anime`, `remacri`, `ultrasharp`, `ultramix_balanced`).
-
-### `POST /api/v1/upscale`
-- **Headers:** `X-Prisma-Token` (si se configuró token).
-- **Body:** `multipart/form-data`:
-  - `image`: Archivo binario (PNG, JPG, WEBP).
-  - `scale`: `2`, `3` o `4` (número entero).
-  - `model`: Nombre del modelo (ej. `realesrgan-x4plus`, `digital-art`).
-- **Respuesta:** Archivo binario `image/png` con la imagen escalada en alta resolución.
+👉 **[docs/DEPLOYMENT_GUIDE.md — Guía de Despliegue, Instalación y Conexión](docs/DEPLOYMENT_GUIDE.md)**
 
 ---
 
-## 🔒 4. Seguridad y Protección de Hardware
+## 📡 Especificación de la API REST
 
-1. **Semáforo Atómico:** El servidor procesa estrictamente una tarea a la vez (`max_concurrency = 1`). Esto evita picos de VRAM y estrangulamiento térmico en la GPU de la laptop.
-2. **Red Privada:** Diseñado para operar en red local (LAN) o a través de **Tailscale** / túnel privado. Si se expone en red compartida, se recomienda activar `api_token` en `/etc/prisma-upscaler/config.toml`.
+El microservicio expone los siguientes endpoints HTTP:
+
+| Método | Endpoint | Descripción |
+|---|---|---|
+| `GET` | `/health` | Estado del servicio, versión, ID de GPU y trabajos activos |
+| `GET` | `/api/v1/models` | Lista de modelos NCNN disponibles y escalas soportadas |
+| `POST` | `/api/v1/upscale` | Procesa imagen vía `multipart/form-data` (`image`, `scale`, `model`) |
 
 ---
 
-## 📜 Licencia & Autoría
+## 📄 Licencia y Atribución
 
-- **Autor:** [biglexj](https://github.com/biglexj) (2026)
-- **Licencia:** MIT
+Este proyecto está bajo la Licencia **MIT** — consulta [LICENSE](LICENSE) y [NOTICE.md](NOTICE.md) para más detalles.
+
+Desarrollado con dedicación por **[biglexj](https://github.com/biglexj)** (2026).

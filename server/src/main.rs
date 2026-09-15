@@ -15,6 +15,7 @@ use std::sync::{
     Arc,
 };
 use tower_http::cors::{Any, CorsLayer};
+use tower_http::limit::RequestBodyLimitLayer;
 use tower_http::trace::TraceLayer;
 use upscaler::Upscaler;
 
@@ -66,9 +67,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let app = Router::new()
         .route("/health", get(health_check))
+        .route("/synapse", get(health_check).post(synapse_ping_or_dispatch))
         .route("/api/v1/models", get(list_models))
         .route("/api/v1/upscale", post(handle_upscale))
-        .layer(DefaultBodyLimit::max(100 * 1024 * 1024)) // 100 MiB para soportar imágenes grandes
+        .layer(DefaultBodyLimit::disable())
+        .layer(RequestBodyLimitLayer::new(100 * 1024 * 1024))
         .layer(cors)
         .layer(TraceLayer::new_for_http())
         .with_state(state);
@@ -92,6 +95,21 @@ async fn health_check(State(state): State<AppState>) -> impl IntoResponse {
         "max_concurrency": state.config.max_concurrency,
         "engine_ready": binary_exists,
         "models_ready": models_exist
+    }))
+}
+
+async fn synapse_ping_or_dispatch(State(state): State<AppState>) -> impl IntoResponse {
+    let binary_exists = std::path::Path::new(&state.config.upscayl_bin).exists();
+    let models_exist = std::path::Path::new(&state.config.models_dir).exists();
+
+    Json(json!({
+        "status": "ok",
+        "synapse_protocol": "1.1.0",
+        "app": "prisma-upscaler",
+        "version": env!("CARGO_PKG_VERSION"),
+        "engine_ready": binary_exists && models_exist,
+        "gpu_id": state.config.gpu_id,
+        "active_jobs": state.active_jobs.load(Ordering::Relaxed),
     }))
 }
 
@@ -160,7 +178,7 @@ async fn handle_upscale(
     let mut scale: u32 = 4;
     let mut model_name: String = "realesrgan-x4plus".to_string();
 
-    while let Some(field) = multipart
+    while let Some(mut field) = multipart
         .next_field()
         .await
         .map_err(|e| (StatusCode::BAD_REQUEST, format!("Error leyendo multipart: {}", e)))?
@@ -169,11 +187,15 @@ async fn handle_upscale(
 
         match name.as_str() {
             "image" | "file" => {
-                let data = field
-                    .bytes()
+                let mut bytes = Vec::with_capacity(2 * 1024 * 1024);
+                while let Some(chunk) = field
+                    .chunk()
                     .await
-                    .map_err(|e| (StatusCode::BAD_REQUEST, format!("Error leyendo bytes de imagen: {}", e)))?;
-                image_bytes = Some(data.to_vec());
+                    .map_err(|e| (StatusCode::BAD_REQUEST, format!("Error leyendo bytes de imagen: {}", e)))?
+                {
+                    bytes.extend_from_slice(&chunk);
+                }
+                image_bytes = Some(bytes);
             }
             "scale" => {
                 if let Ok(text) = field.text().await {

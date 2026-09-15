@@ -1,0 +1,26 @@
+# Tareas — Lanzamiento Oficial Prisma Upscaler v1.0.0
+
+- [x] **Auditoría de Tags Remotos**: Confirmar que `v1.0.0` no existe previamente en GitHub (`git ls-remote --tags` / `gh release list`).
+- [x] **Elevación de Versión a 1.0.0**:
+  - [x] `desktop/src-tauri/tauri.conf.json`
+  - [x] `desktop/src-tauri/Cargo.toml`
+  - [x] `desktop/package.json`
+  - [x] `package.json` (raíz)
+  - [x] `cli/Cargo.toml`
+  - [x] `server/Cargo.toml`
+  - [x] `desktop/src/services/types.ts`
+  - [x] `desktop/src/services/api.ts`
+- [x] **Documentación y Notas de Release**:
+  - [x] `README.md`: Actualización de título y badges a `v1.0.0`.
+  - [x] `ROADMAP.md`: Registro de hito `v1.0.0`.
+  - [x] `RELEASE_NOTES.md`: Sección `[1.0.0]` sanitizada sin rutas locales.
+  - [x] `RELEASE_MESSAGE.md`: Mensaje público para web y GitHub Release.
+- [x] **Sincronización de Artefactos de Release**:
+  - [x] Crear `scripts/build-desktop.ps1` para desplegar a `release/`.
+  - [x] Actualizar `scripts/publish-local.ps1` para copiar instalador NSIS.
+  - [x] Limpiar referencias a `$binDir` en `scripts/release/build-release.ps1`.
+- [ ] **Compilación y Validación Final**:
+  - [ ] Compilar paquete completo con `scripts/build-desktop.ps1`.
+  - [ ] Validar binarios en `release/` (`prisma-upscaler-desktop.exe`, `prisma-upscaler.exe`, instalador NSIS).
+- [ ] **Lanzamiento / Publicación**:
+  - [ ] Ejecutar `scripts/release/build-release.ps1` tras confirmación del usuario.

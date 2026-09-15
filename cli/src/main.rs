@@ -30,12 +30,12 @@ struct Args {
     #[arg(short, long, default_value = "realesrgan-x4plus")]
     model: String,
 
-    /// URL del servidor remoto prisma-upscaler
+    /// URL del servidor prisma-upscaler (local o remoto)
     #[arg(
         short = 'u',
         long,
         env = "PRISMA_UPSCALER_URL",
-        default_value = "http://192.168.1.251:8085"
+        default_value = "http://localhost:8085"
     )]
     server: String,
 
