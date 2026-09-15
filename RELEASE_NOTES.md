@@ -4,26 +4,18 @@ Registro histórico de cambios y versiones del proyecto Prisma Upscaler.
 
 ---
 
-## [1.0.1] - 2026-09-15
+## [1.0.0] - 2026-09-15
 
 ### Resumen
-Mejoras de claridad en el selector de modelos de IA, consolidación de variantes multi-escala en tarjetas unificadas y corrección de selección nativa de binarios según escala elegida en modelos de video compacto.
+Primer lanzamiento oficial de Prisma Upscaler v1.0.0. Introduce arquitectura dual de inferencia (Motor Local Vulkan Nativo con aceleración en 1-clic para GPUs NVIDIA, AMD Radeon e Intel + Servidor Linux Axum dedicado), tiling adaptativo anti-OOM, selector de modelos unificado sin tarjetas duplicadas, nomenclatura explícita de modelos RealESRGAN, selección nativa de binarios por escala en modelos compactos de video, portapapeles bidireccional y modales no bloqueantes.
 
 ### Novedades y Mejoras
-- **Nomenclatura Explícita de Modelos Insignia**: Los modelos `realesrgan-x4plus-anime` y `realesrgan-x4plus` ahora se muestran con su nombre completo `RealESRGAN Anime 4x (Arte Digital)` y `RealESRGAN Photo 4x (Fotografía Real)` respectivamente, eliminando la ambigüedad con los modelos compactos de video.
-- **Selector de Modelos Unificado (Sin Tarjetas Duplicadas)**: Las variantes nativas `realesr-animevideov3-x2`, `realesr-animevideov3-x3` y `realesr-animevideov3-x4` se consolidan en una sola tarjeta "RealESR AnimeVideo v3" con escalas 2x/3x/4x — el selector de escala de la barra lateral controla qué binario nativo se invoca.
-- **Selección de Binario Nativo por Escala**: El motor Rust ahora selecciona automáticamente el binario nativo correspondiente a la escala elegida para modelos de video compacto, eliminando el escalado 4x-y-downscale innecesario para escalas intermedias.
-- **Filtro de Variantes Absorbidas en Auto-Detección**: La función `syncModelsWithLocalEngine` ya no registra como tarjetas independientes las variantes de modelos multi-escala detectadas en el directorio de motores locales.
-- **Badge "Video / Ultrarrápido"**: Los modelos con arquitectura SRVGGNet ahora muestran correctamente su categoría en cian en lugar de "Propósito General".
+- **Selector de Modelos de IA Unificado**:
+  - Nomenclatura explícita en los modelos insignia: `RealESRGAN Anime 4x (Arte Digital)` y `RealESRGAN Photo 4x (Fotografía Real)`.
+  - Las variantes nativas de `realesr-animevideov3` (x2, x3, x4) se consolidan en una sola tarjeta con escalas 2x/3x/4x — el selector de escala de la barra lateral controla el binario nativo invocado.
+  - Filtro en `syncModelsWithLocalEngine` para evitar que variantes de archivos `.bin` detectados localmente aparezcan como tarjetas duplicadas independientes.
+  - Badge correcto `Video / Ultrarrápido` (cian) para modelos con arquitectura SRVGGNet.
 
----
-
-## [1.0.0] - 2026-09-14
-
-### Resumen
-Primer lanzamiento mayor oficial de Prisma Upscaler v1.0.0. Introduce arquitectura dual de inferencia (Motor Local Vulkan Nativo con aceleración en 1-clic para GPUs NVIDIA, AMD Radeon e Intel + Servidor Linux Axum dedicado), tiling adaptativo anti-OOM para estabilidad absoluta en GPUs integradas (Radeon 780M / 680M), remuestreo por interpolación Lanczos3 para escalas intermedias, flujo completo de portapapeles bidireccional (`Ctrl+V` y `Ctrl+C`), modales de error modernos no bloqueantes y centralización en `release/`.
-
-### Novedades y Mejoras
 - **Motor Local NCNN Vulkan Nativo (Zero-Setup en 1-Clic)**:
   - Inferencia directa en Windows sin requerir configuraciones de red, servidores externos ni dependencias pesadas de Python.
   - Soporte universal de hardware: **NVIDIA GeForce/RTX**, **AMD Radeon** (GPUs dedicadas e iGPUs) e **Intel Graphics**.
