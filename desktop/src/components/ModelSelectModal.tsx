@@ -62,6 +62,7 @@ interface ModelSelectModalProps {
   models: AIModel[];
   selectedModel: string;
   onSelectModel: (id: string) => void;
+  onOpenSettings?: () => void;
 }
 
 export const ModelSelectModal: React.FC<ModelSelectModalProps> = ({
@@ -70,6 +71,7 @@ export const ModelSelectModal: React.FC<ModelSelectModalProps> = ({
   models,
   selectedModel,
   onSelectModel,
+  onOpenSettings,
 }) => {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -173,13 +175,12 @@ export const ModelSelectModal: React.FC<ModelSelectModalProps> = ({
                     </div>
 
                     <div className="model-card-status">
-                      {isSelected ? (
+                      <span className="scale-tag">
+                        {model.scales.map((s) => `${s}x`).join(", ")}
+                      </span>
+                      {isSelected && (
                         <span className="selected-tag">
                           <CheckCircle2 size={16} /> Seleccionado
-                        </span>
-                      ) : (
-                        <span className="scale-tag">
-                          {model.scales.map((s) => `${s}x`).join(", ")}
                         </span>
                       )}
                     </div>
@@ -222,7 +223,20 @@ export const ModelSelectModal: React.FC<ModelSelectModalProps> = ({
           <div className="modal-footer-tip">
             <span className="tip-bulb">💡</span>
             <span className="modal-tip-text">
-              Modelos acelerados con NCNN Vulkan en GPU.
+              Escalas 2x, 3x y 4x activadas.{" "}
+              {onOpenSettings && (
+                <button
+                  type="button"
+                  className="inline-settings-link"
+                  onClick={() => {
+                    onClose();
+                    onOpenSettings();
+                  }}
+                  title="Abrir pestaña de Modelos en Configuración"
+                >
+                  ¿Buscas más modelos como UltraSharp o Remacri? Ver modelos opcionales ⚙️
+                </button>
+              )}
             </span>
           </div>
           <button

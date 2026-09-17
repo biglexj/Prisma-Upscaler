@@ -1,10 +1,10 @@
-# 🚀 Prisma Upscaler — v1.0.0
+# 🚀 Prisma Upscaler — v1.0.1
 
 <div align="center">
 
 **Suite de super-resolución e inferencia neuronal de imágenes con aceleración por GPU local (NVIDIA, AMD Radeon e Intel Vulkan) o nodo remoto dedicado (Linux Axum) y clientes nativos para Windows.**
 
-[![Version](https://img.shields.io/badge/version-1.0.0-6366f1.svg?style=flat-square)](https://github.com/biglexj/prisma-upscaler/releases)
+[![Version](https://img.shields.io/badge/version-1.0.1-6366f1.svg?style=flat-square)](https://github.com/biglexj/prisma-upscaler/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](LICENSE)
 [![Platform: Windows & Linux](https://img.shields.io/badge/Platform-Windows%2011%20%7C%20Linux%20NVIDIA%20%7C%20AMD%20Radeon-0078d4.svg?style=flat-square)](https://github.com/biglexj/prisma-upscaler)
 [![Tech Stack](https://img.shields.io/badge/Stack-Tauri%20v2%20%7C%20React%2019%20%7C%20Rust%20Axum%20%7C%20NCNN%20Vulkan-orange.svg?style=flat-square)](https://github.com/biglexj/prisma-upscaler)

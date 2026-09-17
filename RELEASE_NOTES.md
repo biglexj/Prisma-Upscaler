@@ -2,6 +2,31 @@
 
 Registro histórico de cambios y versiones del proyecto Prisma Upscaler.
 
+## [1.0.1] - 2026-09-17
+
+### Resumen
+Prisma Upscaler v1.0.1 incorpora optimizaciones de escalado flexible habilitando factores 2x y 3x para todos los modelos neuronales con remuestreo Lanczos3 de alta fidelidad. Introduce la reorganización canónica de los 5 modelos principales del sistema (nombrados por arquitectura y caso de uso), un nuevo catálogo integrado de modelos comunitarios con enlaces oficiales a OpenModelDB y Hugging Face con descarga en 1-clic, instalación inicial limpia optimizada para ahorro de almacenamiento y aislamiento estricto del distintivo DEV para desarrollo.
+
+### Novedades y Mejoras
+- **Escalas 2x y 3x Universales para Todos los Modelos**:
+  - Habilitación de factores de escala 2x, 3x y 4x en los modelos RRDBNet (`RealESRGAN Anime`, `RealESRGAN Photo`, `UltraSharp`, `Remacri`, `UltraMix Balanced`) mediante inferencia nativa a 4x combinada con remuestreo Lanczos3 de precisión milimétrica.
+  - La barra lateral y el diálogo de selección de modelos exponen dinámicamente las escalas soportadas sin bloqueos de interfaz.
+- **Consolidación de los 5 Modelos Oficiales Base**:
+  - Ordenamiento canónico y nomenclatura clara que especifica el algoritmo y el escenario ideal:
+    1. `RealESRGAN Anime 4x (Arte Digital)`
+    2. `RealESRGAN Photo 4x (Fotografía Real)`
+    3. `UltraSharp 4x` (Nitidez Extrema)
+    4. `Remacri 4x` (Restauración Fiel)
+    5. `UltraMix Balanced 4x` (Foto Equilibrada)
+- **Catálogo de Modelos Opcionales de la Comunidad**:
+  - Sección dedicada en Configuración con acceso directo a repositorios globales (OpenModelDB y Hugging Face).
+  - Descarga bajo demanda en 1-clic de modelos especializados como `NMKD Siax Anime 4x`, `AnimeSharp V4` y `RealESR AnimeVideo v3`, evitando saturar el almacenamiento inicial.
+- **Asistente de Instalación Limpia**:
+  - La instalación automática del motor local descarga exclusivamente los 5 modelos oficiales base, manteniendo el directorio de inferencia ligero y ordenado.
+- **Aislamiento Estricto de Entorno DEV**:
+  - En modo desarrollo (`tauri:dev`), se exhibe el identificador DEV en la barra de título nativa y en la cabecera.
+  - En compilaciones de producción y versiones estables, el distintivo se descarta por completo a nivel de compilador, garantizando un título limpio y profesional (`Prisma Upscaler · Super-Resolución por IA`).
+
 ---
 
 ## [1.0.0] - 2026-09-15

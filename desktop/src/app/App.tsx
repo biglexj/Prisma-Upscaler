@@ -113,6 +113,20 @@ export const App: React.FC = () => {
     return () => clearInterval(interval);
   }, [refreshHealth]);
 
+  // Sincronizar título de ventana nativa con indicador DEV en desarrollo
+  useEffect(() => {
+    const isDev = import.meta.env.DEV;
+    const title = isDev
+      ? "Prisma Upscaler DEV · Super-Resolución por IA"
+      : "Prisma Upscaler · Super-Resolución por IA";
+    document.title = title;
+    import("@tauri-apps/api/window")
+      .then(({ getCurrentWindow }) => {
+        getCurrentWindow().setTitle(title).catch(() => {});
+      })
+      .catch(() => {});
+  }, []);
+
   // 2. Comprobación de actualizaciones (Docs/features/auto-updater)
   useEffect(() => {
     // Comprobación silenciosa al inicio

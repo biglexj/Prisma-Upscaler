@@ -117,35 +117,35 @@ async fn list_models() -> impl IntoResponse {
     Json(json!({
         "models": [
             {
-                "id": "realesrgan-x4plus",
-                "name": "Fotografía General (x4)",
-                "description": "Modelo principal para fotos del mundo real con reducción de ruido.",
+                "id": "realesrgan-x4plus-anime",
+                "aliases": ["digital-art", "anime"],
+                "name": "RealESRGAN Anime 4x (Arte Digital)",
+                "description": "Modelo insignia para ilustraciones digitales, anime, dibujos 2D y líneas nítidas.",
                 "scales": [2, 3, 4]
             },
             {
-                "id": "realesrgan-x4plus-anime",
-                "aliases": ["digital-art", "anime"],
-                "name": "Arte Digital / Anime (x4)",
-                "description": "Optimizado para ilustraciones digitales, dibujos, anime y líneas nítidas.",
+                "id": "realesrgan-x4plus",
+                "name": "RealESRGAN Photo 4x (Fotografía Real)",
+                "description": "Modelo insignia para fotos del mundo real con reducción de ruido digital y retención de color.",
+                "scales": [2, 3, 4]
+            },
+            {
+                "id": "ultrasharp",
+                "name": "UltraSharp 4x",
+                "description": "Acentuación agresiva de nitidez y micro-detalles en bordes de alta frecuencia y texturas.",
                 "scales": [2, 3, 4]
             },
             {
                 "id": "remacri",
-                "name": "Remacri (Fidelidad de Detalle)",
-                "description": "Ideal para restaurar texturas finas en imágenes degradadas.",
-                "scales": [4]
-            },
-            {
-                "id": "ultrasharp",
-                "name": "UltraSharp",
-                "description": "Acentuación agresiva de nitidez y bordes para artes de alta resolución.",
-                "scales": [4]
+                "name": "Remacri 4x",
+                "description": "Restaura texturas y grano con ultra-alta fidelidad en imágenes comprimidas o degradadas.",
+                "scales": [2, 3, 4]
             },
             {
                 "id": "ultramix_balanced",
-                "name": "UltraMix Balanced",
-                "description": "Equilibrio entre eliminación de ruido y retención de textura.",
-                "scales": [4]
+                "name": "UltraMix Balanced 4x",
+                "description": "Equilibrio suave entre eliminación de ruido y retención de detalles finos sin sobre-enfocar.",
+                "scales": [2, 3, 4]
             }
         ]
     }))

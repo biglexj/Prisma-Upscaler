@@ -8,6 +8,20 @@ export interface AIModel {
   aliases?: string[];
 }
 
+export interface OptionalCommunityModel {
+  id: string;
+  name: string;
+  description: string;
+  scales: number[];
+  category: "photo" | "anime" | "restore" | "sharp" | "compact" | "general";
+  arch: string;
+  sourceUrl: string;
+  sourceName: string;
+  paramUrl: string;
+  binUrl: string;
+  sizeMb: number;
+}
+
 export interface ServerHealth {
   status: "ready" | "degraded" | "offline";
   service: string;
@@ -54,7 +68,7 @@ export interface UpdateRelease {
   body: string;
 }
 
-export const APP_VERSION = "1.0.0";
+export const APP_VERSION = "1.0.1";
 export const GITHUB_REPO = "biglexj/prisma-upscaler";
 export const OFFICIAL_SITE_URL = "https://www.biglexj.com/";
 export const DONATIONS_URL = "https://www.biglexj.com/donaciones";

@@ -33,6 +33,11 @@ export const Header: React.FC<HeaderProps> = ({
           <div className="brand-title-row">
             <span className="brand-title">PRISMA</span>
             <span className="brand-tag">UPSCALER</span>
+            {import.meta.env.DEV && (
+              <span className="brand-dev-badge" title="Entorno de Desarrollo / Debug">
+                DEV
+              </span>
+            )}
             <span
               className="version-pill clickable-pill"
               onClick={onCheckUpdates}

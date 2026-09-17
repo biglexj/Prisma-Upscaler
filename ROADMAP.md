@@ -39,6 +39,12 @@ Plan de trabajo, objetivos de producto y hoja de ruta estratégica de Prisma Ups
 
 ## 🟢 Completado
  
+- [x] **v1.0.1** — 2026-09-17
+  - Activación universal de factores de escala 2x y 3x con inferencia nativa y remuestreo Lanczos3.
+  - Ordenamiento canónico y nomenclatura explícita de los 5 modelos principales (`RealESRGAN Anime 4x (Arte Digital)`, `RealESRGAN Photo 4x (Fotografía Real)`, `UltraSharp 4x`, `Remacri 4x`, `UltraMix Balanced 4x`).
+  - Catálogo de modelos opcionales de la comunidad con enlaces directos a OpenModelDB y Hugging Face, y descarga bajo demanda en 1-clic.
+  - Asistente de instalación que descarga exclusivamente los 5 modelos oficiales base evitando saturación de disco.
+  - Aislamiento estricto del distintivo DEV exclusivo para desarrollo y depuración.
 - [x] **v1.0.0** — 2026-09-14
   - Lanzamiento estable v1.0.0 de Prisma Upscaler.
   - Corrección de división por teselas en 2x y 3x mediante escalado nativo 4x y remuestreo Lanczos3 de alta fidelidad.

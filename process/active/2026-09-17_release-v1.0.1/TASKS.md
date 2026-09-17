@@ -1,0 +1,25 @@
+# Tareas — Lanzamiento Oficial Prisma Upscaler v1.0.1
+
+- [x] **Auditoría de Tags Remotos**: Confirmar que `v1.0.0` existe en remoto y que `v1.0.1` está disponible.
+- [ ] **Elevación de Versión a 1.0.1**:
+  - [ ] `package.json` (raíz)
+  - [ ] `desktop/package.json`
+  - [ ] `desktop/src-tauri/tauri.conf.json`
+  - [ ] `desktop/src-tauri/Cargo.toml`
+  - [ ] `cli/Cargo.toml`
+  - [ ] `server/Cargo.toml`
+  - [ ] `desktop/src/services/types.ts`
+  - [ ] `desktop/src/services/api.ts`
+  - [ ] `README.md`
+  - [ ] `ROADMAP.md`
+- [ ] **Documentación Oficial**:
+  - [ ] `RELEASE_NOTES.md` sanitizado sin rutas locales.
+  - [ ] `RELEASE_MESSAGE.md` en UTF-8 canónico.
+- [ ] **Verificación Preflight**:
+  - [ ] `bun run --cwd desktop check`
+  - [ ] `cargo check --workspace`
+- [ ] **Compilación y Empaquetado**:
+  - [ ] Ejecutar `scripts/release/build-release.ps1 -Version 1.0.1`
+- [ ] **Publicación y Verificación Remota**:
+  - [ ] Push a `preview` y sincronización con `main`.
+  - [ ] Publicación en GitHub Releases con los 4 artefactos y `SHA256SUMS.txt`.

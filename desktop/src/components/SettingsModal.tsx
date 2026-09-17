@@ -16,7 +16,10 @@ import {
   checkServerHealth,
   checkLocalEngine,
   installLocalEngine,
+  downloadOptionalModel,
   isLocalAddress,
+  DEFAULT_MODELS,
+  OPTIONAL_COMMUNITY_MODELS,
 } from "../services/api";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -87,6 +90,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [showAdvancedNetwork, setShowAdvancedNetwork] = useState(false);
   const [isImportingModel, setIsImportingModel] = useState(false);
   const [importNotice, setImportNotice] = useState<string | null>(null);
+  const [downloadingModelId, setDownloadingModelId] = useState<string | null>(null);
 
   useEffect(() => {
     if (isOpen) {
@@ -131,6 +135,22 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       setEngineInstallError(`Error durante la instalación: ${msg}`);
     } finally {
       setIsInstallingEngine(false);
+    }
+  };
+
+  const handleDownloadOptionalModel = async (modelId: string) => {
+    setDownloadingModelId(modelId);
+    setImportNotice(null);
+    try {
+      const updated = await downloadOptionalModel(modelId);
+      setLocalEngineInfo(updated);
+      onRefreshHealth();
+      setImportNotice(`¡Modelo '${modelId}' descargado e instalado exitosamente en el motor local!`);
+    } catch (err: any) {
+      const msg = err?.message || (typeof err === "string" ? err : JSON.stringify(err));
+      setImportNotice(`Error al descargar modelo '${modelId}': ${msg}`);
+    } finally {
+      setDownloadingModelId(null);
     }
   };
 
@@ -314,9 +334,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           >
             <Sparkles size={15} />
             <span>Modelos</span>
-            {totalModelsCount > 0 && (
-              <span className="tab-count-badge">{totalModelsCount}</span>
-            )}
+            <span className="tab-count-badge">{DEFAULT_MODELS.length}</span>
           </button>
           <button
             type="button"
@@ -724,89 +742,156 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <div className="models-catalog-section">
                 <div className="models-section-title-row">
                   <FileCode size={15} className="text-primary" />
-                  <h4>Modelos Instalados y Detectados ({totalModelsCount})</h4>
+                  <h4>Modelos Oficiales Base ({DEFAULT_MODELS.length})</h4>
                 </div>
 
                 <div className="models-catalog-grid">
-                  {localEngineInfo?.models && localEngineInfo.models.length > 0 ? (
-                    localEngineInfo.models.map((m) => {
-                      const meta = getModelCardMeta(m);
-                      return (
-                        <div key={m} className="model-catalog-card">
-                          <div className="model-catalog-top">
-                            <div className="model-catalog-icon-title">
-                              <span className="model-catalog-icon" style={{ color: meta.catColor }}>
-                                {meta.icon}
-                              </span>
-                              <div className="model-catalog-info-col">
-                                <h5 className="model-catalog-name" title={meta.title}>{meta.title}</h5>
-                                <span className="model-catalog-id-chip" title={m}>{m}</span>
-                              </div>
+                  {DEFAULT_MODELS.map((model) => {
+                    const meta = getModelCardMeta(model.id);
+                    const isInstalled = (localEngineInfo?.models || []).some(
+                      (m) => m.toLowerCase() === model.id.toLowerCase()
+                    );
+                    return (
+                      <div key={model.id} className="model-catalog-card">
+                        <div className="model-catalog-top">
+                          <div className="model-catalog-icon-title">
+                            <span className="model-catalog-icon" style={{ color: meta.catColor }}>
+                              {meta.icon}
+                            </span>
+                            <div className="model-catalog-info-col">
+                              <h5 className="model-catalog-name" title={model.name}>{model.name}</h5>
+                              <span className="model-catalog-id-chip" title={model.id}>{model.id}</span>
                             </div>
-                            <span
-                              className="model-catalog-badge"
-                              style={{
-                                backgroundColor: `${meta.catColor}1c`,
-                                color: meta.catColor,
-                                borderColor: `${meta.catColor}33`,
-                              }}
-                            >
-                              {meta.category}
-                            </span>
                           </div>
-                          <p className="model-catalog-desc">{meta.desc}</p>
-                          <div className="model-catalog-footer">
-                            <span className="model-catalog-arch-tag">
-                              ⚡ Formato: NCNN Vulkan ({meta.arch})
-                            </span>
-                          </div>
+                          <span
+                            className="model-catalog-badge"
+                            style={{
+                              backgroundColor: `${meta.catColor}1c`,
+                              color: meta.catColor,
+                              borderColor: `${meta.catColor}33`,
+                            }}
+                          >
+                            {meta.category}
+                          </span>
                         </div>
-                      );
-                    })
-                  ) : (
-                    <div className="models-empty-state">
-                      <AlertTriangle size={24} className="text-amber" />
-                      <p>No se encontraron modelos instalados en la carpeta del motor.</p>
-                      <button
-                        type="button"
-                        className="btn-primary btn-sm"
-                        onClick={handleInstallEngine}
-                      >
-                        📥 Instalar modelos oficiales
-                      </button>
-                    </div>
-                  )}
+                        <p className="model-catalog-desc">{model.description}</p>
+                        <div className="model-catalog-footer">
+                          <span className="model-catalog-arch-tag">
+                            ⚡ {isInstalled ? "Listo (NCNN Vulkan)" : "Disponible"} · 2x, 3x, 4x
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
 
-                  {/* Modelos ONNX detectados si existen */}
-                  {localEngineInfo?.onnx_models && localEngineInfo.onnx_models.length > 0 && (
-                    localEngineInfo.onnx_models.map((onnx) => {
-                      const onnxTitle = formatOnnxTitle(onnx);
-                      return (
-                        <div key={onnx} className="model-catalog-card onnx-card">
-                          <div className="model-catalog-top">
-                            <div className="model-catalog-icon-title">
-                              <span className="model-catalog-icon text-cyan">
-                                <Sparkles size={16} />
-                              </span>
-                              <div className="model-catalog-info-col">
-                                <h5 className="model-catalog-name" title={onnx}>{onnxTitle}</h5>
-                                <span className="model-catalog-id-chip" title={`${onnx}.onnx`}>{onnx}.onnx</span>
-                              </div>
-                            </div>
-                            <span className="model-catalog-badge onnx-badge">ONNX DirectML</span>
-                          </div>
-                          <p className="model-catalog-desc">
-                            Modelo neuronal en formato universal ONNX para arquitecturas modernas.
-                          </p>
-                          <div className="model-catalog-footer">
-                            <span className="model-catalog-arch-tag text-cyan">
-                              ⚡ Formato: ONNX Runtime
+              {/* Sección de Modelos Opcionales de la Comunidad */}
+              <div className="models-catalog-section optional-models-section">
+                <div className="models-section-title-row">
+                  <Sparkles size={15} className="text-amber" />
+                  <h4>Modelos Opcionales de la Comunidad ({OPTIONAL_COMMUNITY_MODELS.length})</h4>
+                </div>
+                <p className="community-card-desc">
+                  Modelos de alta fidelidad especializados. Puedes descargarlos en 1-clic a tu motor local o acceder a sus repositorios oficiales en OpenModelDB y Hugging Face:
+                </p>
+
+                <div className="models-catalog-grid">
+                  {OPTIONAL_COMMUNITY_MODELS.map((opt) => {
+                    const isInstalled = (localEngineInfo?.models || []).some(
+                      (m) => m.toLowerCase() === opt.id.toLowerCase()
+                    );
+                    const isDownloading = downloadingModelId === opt.id;
+
+                    const catColors: Record<string, string> = {
+                      anime: "#ec4899",
+                      photo: "#3b82f6",
+                      sharp: "#f59e0b",
+                      restore: "#10b981",
+                      compact: "#06b6d4",
+                      general: "#8b5cf6",
+                    };
+                    const catColor = catColors[opt.category] || "#8b5cf6";
+
+                    return (
+                      <div key={opt.id} className="model-catalog-card optional-model-card">
+                        <div className="model-catalog-top">
+                          <div className="model-catalog-icon-title">
+                            <span className="model-catalog-icon" style={{ color: catColor }}>
+                              {opt.category === "anime" ? (
+                                <Palette size={16} />
+                              ) : opt.category === "sharp" ? (
+                                <Flame size={16} />
+                              ) : opt.category === "restore" ? (
+                                <SlidersHorizontal size={16} />
+                              ) : (
+                                <Camera size={16} />
+                              )}
                             </span>
+                            <div className="model-catalog-info-col">
+                              <h5 className="model-catalog-name" title={opt.name}>
+                                {opt.name}
+                              </h5>
+                              <span className="model-catalog-id-chip" title={opt.id}>
+                                {opt.id}
+                              </span>
+                            </div>
                           </div>
+                          <span
+                            className="model-catalog-badge"
+                            style={{
+                              backgroundColor: `${catColor}1c`,
+                              color: catColor,
+                              borderColor: `${catColor}33`,
+                            }}
+                          >
+                            {opt.category}
+                          </span>
                         </div>
-                      );
-                    })
-                  )}
+
+                        <p className="model-catalog-desc">{opt.description}</p>
+
+                        <div className="model-catalog-footer optional-footer">
+                          <a
+                            href={opt.sourceUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="optional-link-btn"
+                            onClick={(e) => {
+                              e.preventDefault();
+                              handleOpenUrl(opt.sourceUrl);
+                            }}
+                            title={`Ver ${opt.name} en ${opt.sourceName}`}
+                          >
+                            <ExternalLink size={12} />
+                            <span>{opt.sourceName}</span>
+                          </a>
+
+                          {isInstalled ? (
+                            <span className="installed-chip">
+                              <CheckCircle2 size={13} className="text-emerald" />
+                              <span>Instalado</span>
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              className="btn-primary btn-sm download-opt-btn"
+                              onClick={() => handleDownloadOptionalModel(opt.id)}
+                              disabled={isDownloading || !localEngineInfo?.installed}
+                              title={
+                                !localEngineInfo?.installed
+                                  ? "Instala el motor local primero"
+                                  : `Descargar modelo (~${opt.sizeMb} MB)`
+                              }
+                            >
+                              <Download size={12} className={isDownloading ? "animate-spin" : ""} />
+                              <span>{isDownloading ? "Descargando..." : `Descargar (${opt.sizeMb} MB)`}</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             </div>

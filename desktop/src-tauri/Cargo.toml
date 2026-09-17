@@ -1,6 +1,6 @@
 [package]
 name = "prisma-upscaler-desktop"
-version = "1.0.0"
+version = "1.0.1"
 description = "Prisma Upscaler Desktop GUI"
 authors = ["biglexj"]
 license = "MIT"

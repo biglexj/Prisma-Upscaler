@@ -320,6 +320,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         models={models}
         selectedModel={selectedModel}
         onSelectModel={handleModelSelected}
+        onOpenSettings={onOpenSettings}
       />
     </>
   );

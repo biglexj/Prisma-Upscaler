@@ -398,6 +398,106 @@ async fn install_local_engine() -> Result<LocalEngineInfo, String> {
         ));
     }
 
+    // Asegurar la presencia exclusiva de los 5 modelos iniciales oficiales
+    let models_dir = engine_dir.join("models");
+    let core_addons = [
+        ("ultrasharp", "https://raw.githubusercontent.com/upscayl/upscayl/main/resources/models/ultrasharp-4x.param", "https://raw.githubusercontent.com/upscayl/upscayl/main/resources/models/ultrasharp-4x.bin"),
+        ("remacri", "https://raw.githubusercontent.com/upscayl/upscayl/main/resources/models/remacri-4x.param", "https://raw.githubusercontent.com/upscayl/upscayl/main/resources/models/remacri-4x.bin"),
+        ("ultramix_balanced", "https://raw.githubusercontent.com/upscayl/upscayl/main/resources/models/ultramix-balanced-4x.param", "https://raw.githubusercontent.com/upscayl/upscayl/main/resources/models/ultramix-balanced-4x.bin"),
+    ];
+    for (name, param_url, bin_url) in core_addons {
+        let p = models_dir.join(format!("{}.param", name));
+        let b = models_dir.join(format!("{}.bin", name));
+        if !p.exists() || !b.exists() {
+            if let Ok(param_resp) = client.get(param_url).send().await {
+                if param_resp.status().is_success() {
+                    if let Ok(p_bytes) = param_resp.bytes().await {
+                        let _ = std::fs::write(&p, &p_bytes);
+                    }
+                }
+            }
+            if let Ok(bin_resp) = client.get(bin_url).send().await {
+                if bin_resp.status().is_success() {
+                    if let Ok(b_bytes) = bin_resp.bytes().await {
+                        let _ = std::fs::write(&b, &b_bytes);
+                    }
+                }
+            }
+        }
+    }
+
+    Ok(check_local_engine())
+}
+
+#[tauri::command]
+async fn download_optional_model(model_id: String) -> Result<LocalEngineInfo, String> {
+    let engine_dir = get_engine_dir();
+    let models_dir = engine_dir.join("models");
+    if !models_dir.exists() {
+        std::fs::create_dir_all(&models_dir)
+            .map_err(|e| format!("Error creando carpeta de modelos: {}", e))?;
+    }
+
+    let (param_url, bin_url, base_name) = match model_id.trim().to_lowercase().as_str() {
+        "ultrasharp" => (
+            "https://raw.githubusercontent.com/upscayl/upscayl/main/resources/models/ultrasharp-4x.param",
+            "https://raw.githubusercontent.com/upscayl/upscayl/main/resources/models/ultrasharp-4x.bin",
+            "ultrasharp",
+        ),
+        "remacri" => (
+            "https://raw.githubusercontent.com/upscayl/upscayl/main/resources/models/remacri-4x.param",
+            "https://raw.githubusercontent.com/upscayl/upscayl/main/resources/models/remacri-4x.bin",
+            "remacri",
+        ),
+        "ultramix_balanced" | "ultramix" => (
+            "https://raw.githubusercontent.com/upscayl/upscayl/main/resources/models/ultramix-balanced-4x.param",
+            "https://raw.githubusercontent.com/upscayl/upscayl/main/resources/models/ultramix-balanced-4x.bin",
+            "ultramix_balanced",
+        ),
+        "siax_anime" | "siax" => (
+            "https://raw.githubusercontent.com/upscayl/custom-models/main/models/4x_NMKD-Siax_200k.param",
+            "https://raw.githubusercontent.com/upscayl/custom-models/main/models/4x_NMKD-Siax_200k.bin",
+            "siax_anime",
+        ),
+        "animesharp" => (
+            "https://huggingface.co/Kim2091/AnimeSharp/resolve/main/NCNN/4x-AnimeSharp-fp16.param",
+            "https://huggingface.co/Kim2091/AnimeSharp/resolve/main/NCNN/4x-AnimeSharp-fp16.bin",
+            "animesharp",
+        ),
+        other => return Err(format!("Modelo opcional desconocido: {}", other)),
+    };
+
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(300))
+        .build()
+        .map_err(|e| format!("Error creando cliente HTTP: {}", e))?;
+
+    let param_path = models_dir.join(format!("{}.param", base_name));
+    let bin_path = models_dir.join(format!("{}.bin", base_name));
+
+    // Descargar .param
+    let param_resp = client.get(param_url).send().await
+        .map_err(|e| format!("Error descargando archivo .param de {}: {}", base_name, e))?;
+    if !param_resp.status().is_success() {
+        return Err(format!("Fallo HTTP al descargar .param: status {}", param_resp.status()));
+    }
+    let param_bytes = param_resp.bytes().await
+        .map_err(|e| format!("Error leyendo bytes .param: {}", e))?;
+    std::fs::write(&param_path, &param_bytes)
+        .map_err(|e| format!("Error guardando archivo .param: {}", e))?;
+
+    // Descargar .bin
+    let bin_resp = client.get(bin_url).send().await
+        .map_err(|e| format!("Error descargando archivo .bin de {}: {}", base_name, e))?;
+    if !bin_resp.status().is_success() {
+        let _ = std::fs::remove_file(&param_path);
+        return Err(format!("Fallo HTTP al descargar .bin: status {}", bin_resp.status()));
+    }
+    let bin_bytes = bin_resp.bytes().await
+        .map_err(|e| format!("Error leyendo bytes .bin: {}", e))?;
+    std::fs::write(&bin_path, &bin_bytes)
+        .map_err(|e| format!("Error guardando archivo .bin: {}", e))?;
+
     Ok(check_local_engine())
 }
 
@@ -460,6 +560,7 @@ async fn upscale_local_native(
         "remacri" => "remacri".to_string(),
         "ultrasharp" | "ultra-sharp" => "ultrasharp".to_string(),
         "ultramix" | "ultramix_balanced" => "ultramix_balanced".to_string(),
+        "siax" | "siax_anime" => "siax_anime".to_string(),
         m if m.contains("animesharp") => "animesharp".to_string(),
         m if m.contains("animevideo") => {
             match scale {
@@ -664,6 +765,16 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
+        .setup(|app| {
+            #[cfg(debug_assertions)]
+            {
+                use tauri::Manager;
+                if let Some(window) = app.get_webview_window("main") {
+                    let _ = window.set_title("Prisma Upscaler DEV · Super-Resolución por IA");
+                }
+            }
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             get_default_server_url,
             get_launch_args,
@@ -679,6 +790,7 @@ pub fn run() {
             open_url,
             check_local_engine,
             install_local_engine,
+            download_optional_model,
             upscale_local_native
         ])
         .run(tauri::generate_context!())

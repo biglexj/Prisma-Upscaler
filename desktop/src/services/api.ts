@@ -1,6 +1,15 @@
 import { invoke } from "@tauri-apps/api/core";
-import { AIModel, ServerHealth, LocalEngineInfo } from "./types";
+import { AIModel, ServerHealth, LocalEngineInfo, OptionalCommunityModel, APP_VERSION } from "./types";
 
+/**
+ * Los 5 modelos iniciales predeterminados oficiales:
+ * 1. Arte Digital / Anime 4x (realesrgan-x4plus-anime)
+ * 2. Fotografía General 4x (realesrgan-x4plus)
+ * 3. UltraSharp 4x (ultrasharp)
+ * 4. Remacri 4x (remacri)
+ * 5. UltraMix Balanced 4x (ultramix_balanced)
+ * Todos con soporte de escalas 2x, 3x y 4x mediante inferencia nativa y remuestreo Lanczos3.
+ */
 export const DEFAULT_MODELS: AIModel[] = [
   {
     id: "realesrgan-x4plus-anime",
@@ -22,7 +31,7 @@ export const DEFAULT_MODELS: AIModel[] = [
     id: "ultrasharp",
     name: "UltraSharp 4x",
     description: "Acentuación agresiva de nitidez y micro-detalles en bordes de alta frecuencia y texturas.",
-    scales: [4],
+    scales: [2, 3, 4],
     category: "sharp",
     arch: "RRDBNet",
   },
@@ -30,7 +39,7 @@ export const DEFAULT_MODELS: AIModel[] = [
     id: "remacri",
     name: "Remacri 4x",
     description: "Restaura texturas y grano con ultra-alta fidelidad en imágenes comprimidas o degradadas.",
-    scales: [4],
+    scales: [2, 3, 4],
     category: "restore",
     arch: "RRDBNet",
   },
@@ -38,33 +47,55 @@ export const DEFAULT_MODELS: AIModel[] = [
     id: "ultramix_balanced",
     name: "UltraMix Balanced 4x",
     description: "Equilibrio suave entre eliminación de ruido y retención de detalles finos sin sobre-enfocar.",
-    scales: [4],
+    scales: [2, 3, 4],
     category: "photo",
     arch: "RRDBNet",
   },
+];
+
+/**
+ * Catálogo de modelos opcionales recomendados de la comunidad.
+ * Se ofrecen como enlaces directos (OpenModelDB, Hugging Face) y descarga bajo demanda en 1-clic.
+ */
+export const OPTIONAL_COMMUNITY_MODELS: OptionalCommunityModel[] = [
   {
     id: "siax_anime",
     name: "NMKD Siax Anime 4x",
     description: "Red profunda RRDBNet de alta capacidad representacional para trazos nítidos y sin ruido.",
-    scales: [4],
-    category: "anime",
-    arch: "RRDBNet",
-  },
-  {
-    id: "realesr-animevideov3-x4",
-    name: "RealESR AnimeVideo v3",
-    description: "Arquitectura compacta SRVGGNet de 1.25 MB. Selecciona 2x, 3x o 4x con el selector de escala — cada escala usa su binario nativo optimizado.",
     scales: [2, 3, 4],
-    category: "compact",
-    arch: "SRVGGNet",
+    category: "anime",
+    arch: "RRDBNet (NCNN)",
+    sourceUrl: "https://openmodeldb.info/models/4x-NMKD-Siax-200k",
+    sourceName: "OpenModelDB",
+    paramUrl: "https://raw.githubusercontent.com/upscayl/custom-models/main/models/4x_NMKD-Siax_200k.param",
+    binUrl: "https://raw.githubusercontent.com/upscayl/custom-models/main/models/4x_NMKD-Siax_200k.bin",
+    sizeMb: 66.8,
   },
   {
     id: "animesharp",
     name: "AnimeSharp V4",
-    description: "Modelo de alta fidelidad para trazos anime cristalinos y texturas limpias. Disponible en 2x y 4x.",
-    scales: [2, 4],
+    description: "Modelo de alta fidelidad para trazos anime cristalinos y texturas limpias.",
+    scales: [2, 3, 4],
     category: "anime",
     arch: "ESRGAN / NCNN Vulkan",
+    sourceUrl: "https://huggingface.co/Kim2091/AnimeSharp",
+    sourceName: "Hugging Face",
+    paramUrl: "https://huggingface.co/Kim2091/AnimeSharp/resolve/main/NCNN/4x-AnimeSharp-fp16.param",
+    binUrl: "https://huggingface.co/Kim2091/AnimeSharp/resolve/main/NCNN/4x-AnimeSharp-fp16.bin",
+    sizeMb: 33.4,
+  },
+  {
+    id: "realesr-animevideov3-x4",
+    name: "RealESR AnimeVideo v3",
+    description: "Arquitectura compacta SRVGGNet de 1.25 MB optimizada para alta velocidad de frames y animación.",
+    scales: [2, 3, 4],
+    category: "compact",
+    arch: "SRVGGNet",
+    sourceUrl: "https://github.com/xinntao/Real-ESRGAN",
+    sourceName: "Real-ESRGAN GitHub",
+    paramUrl: "https://raw.githubusercontent.com/xinntao/Real-ESRGAN/master/weights/realesr-animevideov3-x4.param",
+    binUrl: "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/realesr-animevideov3-x4.bin",
+    sizeMb: 1.25,
   },
 ];
 
@@ -77,14 +108,17 @@ export function syncModelsWithLocalEngine(
   const result = [...baseModels];
   const knownIds = new Set(result.map((m) => m.id));
 
+  // Mapa de búsqueda rápida de metadatos para modelos comunitarios conocidos
+  const optionalMap = new Map<string, OptionalCommunityModel>();
+  for (const opt of OPTIONAL_COMMUNITY_MODELS) {
+    optionalMap.set(opt.id.toLowerCase(), opt);
+  }
+
   // IDs de variantes nativas ya cubiertas por entradas multi-escala en DEFAULT_MODELS.
-  // Por ejemplo: realesr-animevideov3-x4 tiene scales:[2,3,4] y el backend selecciona
-  // el binario correcto (x2/x3/x4) según la escala elegida. No deben aparecer como
-  // tarjetas separadas aunque el motor los detecte como archivos individuales.
   const absorbedVariants = new Set([
     "realesr-animevideov3-x2",
     "realesr-animevideov3-x3",
-    "2x-AnimeSharpV4_RCAN_fp16_op17",
+    "2x-animesharpv4_rcan_fp16_op17",
     "2x-animesharpv4",
   ]);
 
@@ -94,15 +128,30 @@ export function syncModelsWithLocalEngine(
   ];
 
   for (const modelId of allDetected) {
-    if (knownIds.has(modelId) || absorbedVariants.has(modelId)) continue;
-
     const lower = modelId.toLowerCase();
+    if (knownIds.has(modelId) || absorbedVariants.has(lower)) continue;
 
-    // Absorber dinámicamente cualquier variante x1/x2/x3 de modelos multi-escala ya registrados
+    // Absorber dinámicamente cualquier variante x1/x2/x3 de animevideov3
     const isAbsorbedDynamic =
       lower.includes("animevideov3") && modelId !== "realesr-animevideov3-x4";
     if (isAbsorbedDynamic) continue;
 
+    // Si coincide con un modelo opcional conocido, usar su definición enriquecida
+    const knownOpt = optionalMap.get(lower);
+    if (knownOpt) {
+      result.push({
+        id: knownOpt.id,
+        name: knownOpt.name,
+        description: knownOpt.description,
+        scales: knownOpt.scales,
+        category: knownOpt.category,
+        arch: knownOpt.arch,
+      });
+      knownIds.add(knownOpt.id);
+      continue;
+    }
+
+    // Clasificación heurística para otros modelos importados manualmente
     const isAnime = lower.includes("anime") || lower.includes("siax") || lower.includes("draw");
     const isPhoto = lower.includes("photo") || lower.includes("foto") || lower.includes("real");
     const isSharp = lower.includes("sharp");
@@ -116,8 +165,8 @@ export function syncModelsWithLocalEngine(
     else if (isRestore) category = "restore";
     else if (isVideo) category = "compact";
 
-    const scaleMatch = modelId.match(/(\d+)x|x(\d+)/i);
-    const detectedScale = scaleMatch ? parseInt(scaleMatch[1] || scaleMatch[2], 10) : 4;
+    const is2xOnly = lower.startsWith("2x-") || lower.includes("_2x") || lower.endsWith("-x2");
+    const availableScales = is2xOnly ? [2] : [2, 3, 4];
 
     const cleanName = modelId
       .replace(/^2x-?/i, "")
@@ -128,7 +177,7 @@ export function syncModelsWithLocalEngine(
       id: modelId,
       name: cleanName || modelId,
       description: `Modelo neuronal importado localmente (${modelId}).`,
-      scales: [detectedScale],
+      scales: availableScales,
       category,
       arch: lower.includes("onnx") ? "ONNX DirectML" : "NCNN Vulkan",
     });
@@ -161,6 +210,10 @@ export async function installLocalEngine(): Promise<LocalEngineInfo> {
   return await invoke<LocalEngineInfo>("install_local_engine");
 }
 
+export async function downloadOptionalModel(modelId: string): Promise<LocalEngineInfo> {
+  return await invoke<LocalEngineInfo>("download_optional_model", { modelId });
+}
+
 export async function checkServerHealth(serverUrl: string): Promise<ServerHealth> {
   const cleanUrl = serverUrl.trim().replace(/\/+$/, "");
   const controller = new AbortController();
@@ -183,7 +236,7 @@ export async function checkServerHealth(serverUrl: string): Promise<ServerHealth
         return {
           status: "ready",
           service: "prisma-upscaler-local",
-          version: "1.0.0",
+          version: APP_VERSION,
           gpu_id: 0,
           active_jobs: 0,
           max_concurrency: 1,
@@ -195,7 +248,7 @@ export async function checkServerHealth(serverUrl: string): Promise<ServerHealth
       return {
         status: "offline",
         service: "prisma-upscaler-local",
-        version: "1.0.0",
+        version: APP_VERSION,
         gpu_id: 0,
         active_jobs: 0,
         max_concurrency: 1,
@@ -208,7 +261,7 @@ export async function checkServerHealth(serverUrl: string): Promise<ServerHealth
     return {
       status: "offline",
       service: "prisma-upscaler-server",
-      version: "1.0.0",
+      version: APP_VERSION,
       gpu_id: 0,
       active_jobs: 0,
       max_concurrency: 1,
