@@ -1,10 +1,10 @@
-# 🚀 Prisma Upscaler — v1.0.1
+# 🚀 Prisma Upscaler — v1.0.2
 
 <div align="center">
 
 **Suite de super-resolución e inferencia neuronal de imágenes con aceleración por GPU local (NVIDIA, AMD Radeon e Intel Vulkan) o nodo remoto dedicado (Linux Axum) y clientes nativos para Windows.**
 
-[![Version](https://img.shields.io/badge/version-1.0.1-6366f1.svg?style=flat-square)](https://github.com/biglexj/prisma-upscaler/releases)
+[![Version](https://img.shields.io/badge/version-1.0.2-6366f1.svg?style=flat-square)](https://github.com/biglexj/prisma-upscaler/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](LICENSE)
 [![Platform: Windows & Linux](https://img.shields.io/badge/Platform-Windows%2011%20%7C%20Linux%20NVIDIA%20%7C%20AMD%20Radeon-0078d4.svg?style=flat-square)](https://github.com/biglexj/prisma-upscaler)
 [![Tech Stack](https://img.shields.io/badge/Stack-Tauri%20v2%20%7C%20React%2019%20%7C%20Rust%20Axum%20%7C%20NCNN%20Vulkan-orange.svg?style=flat-square)](https://github.com/biglexj/prisma-upscaler)
@@ -14,6 +14,17 @@
 </div>
 
 ---
+
+## Motores NIS y AMD FSR 1
+
+La GUI Windows, la CLI mínima y el servidor comparten motores NIS y AMD FSR 1
+(EASU + RCAS) integrados, con escalas 1–4 y salida PNG. Funcionan sin descargar
+modelos NCNN en GPUs con Vulkan/DirectX 12 compatible. También hay adaptadores
+opcionales para Visual Enhancer externo en Windows con NVIDIA, sujetos a su
+compatibilidad de hardware.
+
+Consulta [motores, CLI local y preparación del servidor](docs/MULTIVENDOR_ENGINES.md)
+para compilación, dependencias, comandos, límites y evidencia de pruebas.
 
 ## 📸 Capturas de Pantalla
 
@@ -141,6 +152,22 @@ sudo systemctl restart prisma-upscaler
 
 ---
 
+### Operación con Mise (Estándar Ecosistema)
+
+Prisma Upscaler implementa la interfaz universal de tareas mediante Mise:
+
+| Tarea | Propósito |
+|---|---|
+| `mise dev` | Iniciar entorno de desarrollo (`desktop` con Tauri v2). |
+| `mise build` | Compilar frontend web y binarios Cargo sin generar instaladores. |
+| `mise release` | Generar instaladores oficiales (GUI y CLI) en `release/` sin publicar. |
+| `mise publish` | Publicar en GitHub Releases y sincronizar ficha en Aurora (`--plan` y `--check` sin escritura). |
+
+Opciones de inspección y comprobación:
+- `--plan`: Muestra el comando y las operaciones planificadas sin ejecutar procesos ni modificar el sistema (`mise dev --plan`, `mise release --plan`, `mise publish --plan`).
+- `--check`: (para `publish`) Verifica el estado del repositorio, rama preview, tags, notas y la presencia e integridad de los instaladores en `release/` sin publicar nada (`mise publish --check`).
+- Canal explícito `github`: `mise publish github` (omite la sincronización con la web de Aurora).
+
 ### 2. Cliente de Escritorio (Windows)
 
 1. Descarga el instalador oficial o ejecutable desde [GitHub Releases](https://github.com/biglexj/prisma-upscaler/releases).
@@ -148,7 +175,7 @@ sudo systemctl restart prisma-upscaler
    ```powershell
    .\scripts\publish-local.ps1
    ```
-3. Ejecuta `bin\prisma-upscaler.exe` o `bin\prisma-upscaler-desktop.exe`.
+3. Ejecuta el portable: descomprime `release\Prisma_Upscaler_<versión>_Portable.zip` y lanza `prisma-upscaler.exe` (o `prisma-upscaler-desktop.exe`). La carpeta `release/` contiene solo los 4 artefactos oficiales y `SHA256SUMS.txt`.
 4. Configura la dirección del servidor en **Ajustes** (icono ⚙️):
    - **Modo Local:** Elige el preset `Local (localhost)` (`http://localhost:8085`).
    - **Modo Remoto / VPS:** Introduce la IP o dominio de tu servidor (`http://tu-servidor-ip:8085` o `https://upscaler.tu-dominio.com`).
@@ -158,7 +185,7 @@ sudo systemctl restart prisma-upscaler
 
 ### 3. Cliente CLI (`prisma-upscaler-cli` / `upscale`)
 
-Puedes invocar el CLI desde cualquier terminal una vez compilado en `bin/`:
+Puedes invocar el CLI desde cualquier terminal una vez descomprimido el portable `release\Prisma_Upscaler_CLI_<versión>_Portable.zip` (que incluye `upscale.exe`) o instalado el instalador del CLI, que lo registra en el `PATH`:
 
 ```powershell
 # Comprobar estado del servidor y GPU
