@@ -26,8 +26,8 @@ interface SidebarProps {
   models: AIModel[];
   selectedModel: string;
   onSelectModel: (id: string) => void;
-  scale: 2 | 3 | 4;
-  onSelectScale: (scale: 2 | 3 | 4) => void;
+  scale: 1 | 2 | 3 | 4;
+  onSelectScale: (scale: 1 | 2 | 3 | 4) => void;
   customOutputDir: string | null;
   onSelectOutputDir: () => void;
   onClearOutputDir: () => void;
@@ -75,7 +75,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     onSelectModel(id);
     const chosen = models.find((m) => m.id === id);
     if (chosen && !chosen.scales.includes(scale)) {
-      onSelectScale(chosen.scales[0] as 2 | 3 | 4);
+      onSelectScale(chosen.scales[0] as 1 | 2 | 3 | 4);
     }
   };
 
@@ -156,7 +156,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <div className="step-card">
             <div className="step-header">
               <span className="step-badge">Paso 2</span>
-              <span className="step-title">Seleccionar modelo de IA</span>
+              <span className="step-title">Motor de procesamiento</span>
             </div>
 
             <button
@@ -164,7 +164,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               className="model-selector-btn"
               onClick={() => setIsModelModalOpen(true)}
               disabled={isProcessing}
-              title="Haz clic para elegir modelo de IA"
+              title="Elegir motor o modelo"
             >
               <div className="model-selector-info">
                 <span className="model-selector-icon">
@@ -189,8 +189,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 <span className="scale-value-badge">{scale}x</span>
               </div>
 
-              <div className="scale-buttons-row">
-                {([2, 3, 4] as const).map((s) => {
+              <div className="scale-buttons-row" style={currentModel.scales.includes(1) ? undefined : { gridTemplateColumns: "repeat(3, minmax(0, 1fr))" }}>
+                {([1, 2, 3, 4] as const).filter((s) => s !== 1 || currentModel.scales.includes(1)).map((s) => {
                   const isAvailable = currentModel.scales.includes(s);
                   return (
                     <button

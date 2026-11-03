@@ -1,4 +1,5 @@
 export interface AIModel {
+  engine?: "ncnn" | "nis" | "fsr1" | "dlss-nr" | "rtx-video";
   id: string;
   name: string;
   description: string;
@@ -23,6 +24,7 @@ export interface OptionalCommunityModel {
 }
 
 export interface ServerHealth {
+  engines?: { id: string; available: boolean; scales: number[] }[];
   status: "ready" | "degraded" | "offline";
   service: string;
   version: string;
@@ -35,6 +37,8 @@ export interface ServerHealth {
 }
 
 export interface LocalEngineInfo {
+  spatial_devices?: string[];
+  visual_enhancer_configured?: boolean;
   installed: boolean;
   engine_dir: string;
   binary_path: string;
@@ -56,7 +60,7 @@ export interface BatchItem {
 export interface UpscaleSettings {
   serverUrl: string;
   apiToken: string;
-  scale: 2 | 3 | 4;
+  scale: 1 | 2 | 3 | 4;
   model: string;
   outputFolder: string | null; // null = same directory
 }
@@ -68,7 +72,7 @@ export interface UpdateRelease {
   body: string;
 }
 
-export const APP_VERSION = "1.0.1";
+export const APP_VERSION = "1.0.2";
 export const GITHUB_REPO = "biglexj/prisma-upscaler";
 export const OFFICIAL_SITE_URL = "https://www.biglexj.com/";
 export const DONATIONS_URL = "https://www.biglexj.com/donaciones";

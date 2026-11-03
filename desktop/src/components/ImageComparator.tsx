@@ -8,6 +8,7 @@ import {
   Clock,
   FileCheck,
   Maximize2,
+  Scan,
   X,
   Copy,
 } from "lucide-react";
@@ -45,6 +46,19 @@ export const ImageComparator: React.FC<ImageComparatorProps> = ({
   const [zoom, setZoom] = useState<number>(1);
   const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [isPanning, setIsPanning] = useState<boolean>(false);
+  const [fitMode, setFitMode] = useState<"cover" | "contain">(() => {
+    return (localStorage.getItem("prisma_upscaler_fit_mode") as "cover" | "contain") || "contain";
+  });
+
+  const toggleFitMode = useCallback(() => {
+    setFitMode((prev) => {
+      const next = prev === "cover" ? "contain" : "cover";
+      localStorage.setItem("prisma_upscaler_fit_mode", next);
+      return next;
+    });
+    setZoom(1);
+    setPan({ x: 0, y: 0 });
+  }, []);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const isDraggingRef = useRef<boolean>(false);
@@ -218,6 +232,9 @@ export const ImageComparator: React.FC<ImageComparatorProps> = ({
       } else if (e.key === "ArrowRight" && isComparisonMode) {
         e.preventDefault();
         setSliderPosition((p) => Math.min(100, p + 3));
+      } else if (e.key === "f" || e.key === "F") {
+        e.preventDefault();
+        toggleFitMode();
       }
     };
 
@@ -233,10 +250,6 @@ export const ImageComparator: React.FC<ImageComparatorProps> = ({
       console.error("Error abriendo carpeta:", e);
     }
   };
-
-  const aspectRatioStyle = dimensions
-    ? { aspectRatio: `${dimensions.width} / ${dimensions.height}` }
-    : undefined;
 
   return (
     <div className="comparator-wrapper animate-fade-in">
@@ -308,6 +321,21 @@ export const ImageComparator: React.FC<ImageComparatorProps> = ({
             </button>
           </div>
 
+          {/* Alternar modo: Rellenar visor (Sin franjas) vs Ajustar visor (Completa) */}
+          <button
+            type="button"
+            className={`tool-btn fit-toggle-btn ${fitMode === "cover" ? "active" : ""}`}
+            onClick={toggleFitMode}
+            title={
+              fitMode === "cover"
+                ? "Visor: Rellenar pantalla (sin franjas) • Clic para ajustar completa (F)"
+                : "Visor: Imagen completa • Clic para rellenar pantalla sin franjas (F)"
+            }
+          >
+            {fitMode === "cover" ? <Scan size={14} /> : <Maximize2 size={14} />}
+            <span>{fitMode === "cover" ? "Sin franjas" : "Ajustar"}</span>
+          </button>
+
           {/* Botón de Copiar Imagen */}
           {onCopy && (
             <button
@@ -373,7 +401,7 @@ export const ImageComparator: React.FC<ImageComparatorProps> = ({
                 src={originalSrc}
                 alt="Original"
                 draggable={false}
-                style={aspectRatioStyle}
+                className={`comparator-img is-${fitMode}`}
               />
             </div>
 
@@ -391,7 +419,7 @@ export const ImageComparator: React.FC<ImageComparatorProps> = ({
                 src={upscaledSrc}
                 alt="Upscaled"
                 draggable={false}
-                style={aspectRatioStyle}
+                className={`comparator-img is-${fitMode}`}
               />
             </div>
 
@@ -438,7 +466,7 @@ export const ImageComparator: React.FC<ImageComparatorProps> = ({
               src={originalSrc}
               alt={originalFileName || "Original Preview"}
               draggable={false}
-              style={aspectRatioStyle}
+              className={`comparator-img is-${fitMode}`}
             />
           </div>
         )}

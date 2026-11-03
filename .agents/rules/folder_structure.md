@@ -27,6 +27,10 @@ prisma-upscaler/                    # Raíz del repositorio
 │   ├── active/                     # Sprints activos
 │   ├── completed/                  # Procesos aprobados por año
 │   └── templates/                  # Plantillas locales
+├── processing/                     # Motores compartidos por GUI, CLI y servidor
+│   ├── src/                        # NCNN, NIS/FSR y adaptadores externos
+│   ├── shaders/                    # Envoltorios GLSL
+│   └── vendor/                     # Shaders oficiales y procedencia
 ├── release/                        # Artefactos empaquetados oficiales, portables y binarios (.exe, .zip, SHA256SUMS)
 ├── scripts/                        # Scripts de mantenimiento y despliegue
 │   ├── install.sh                  # Instalador automatizado para Linux (GPU NVIDIA)

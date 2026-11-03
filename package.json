@@ -1,7 +1,7 @@
 {
   "name": "prisma-upscaler",
   "private": true,
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Suite de super-resolución e inferencia neuronal de imágenes con aceleración por GPU remota y clientes nativos para Windows",
   "author": "biglexj",
   "license": "MIT",

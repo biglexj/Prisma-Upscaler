@@ -1,31 +1,59 @@
-# Prisma Upscaler v1.0.1 — Escalado Multiescala Flexible y Modelos Canónicos
+# Prisma Upscaler v1.0.2 — Motores Espaciales NIS / FSR 1 y Compatibilidad Avanzada con NVIDIA
 
-Prisma Upscaler v1.0.1 incorpora optimizaciones integrales para factores de escala 2x, 3x y 4x en todos sus modelos principales, la consolidación canónica de los 5 modelos neuronales base del sistema, un nuevo catálogo opcional para la comunidad con descarga en 1-clic e instalación inicial limpia.
+Prisma Upscaler v1.0.2 introduce una arquitectura unificada de procesamiento que incorpora motores espaciales de cómputo GPU de ultra-alta velocidad (NVIDIA Image Scaling y AMD FidelityFX FSR 1), ejecución local independiente en el cliente CLI, soporte experimental para aceleración externa NVIDIA RTX (DLSS Neural Rendering y RTX Video) y mejoras sustanciales en el servidor y la interfaz gráfica.
 
 ---
 
 ### Novedades destacadas
 
-- **🎯 Escalado Flexible 2x, 3x y 4x Universal**: Elige libremente cualquier factor de escala en todos los modelos neuronales con remuestreo Lanczos3 de alta fidelidad.
-- **🏷️ Los 5 Modelos Oficiales Base**: Ordenados canónicamente y con nomenclatura clara según algoritmo y propósito:
-  1. `RealESRGAN Anime 4x (Arte Digital)`
-  2. `RealESRGAN Photo 4x (Fotografía Real)`
-  3. `UltraSharp 4x` (Nitidez Extrema)
-  4. `Remacri 4x` (Restauración Fiel)
-  5. `UltraMix Balanced 4x` (Foto Equilibrada)
-- **🌐 Catálogo Comunitario en 1-Clic**: Explora modelos recomendados de la comunidad (`NMKD Siax Anime`, `AnimeSharp V4`, `RealESR AnimeVideo v3`) con enlaces oficiales a OpenModelDB y Hugging Face y descárgalos bajo demanda sin saturar tu disco.
-- **⚡ Instalación Inicial Optimizada**: El asistente instala exclusivamente los 5 modelos principales garantizando un motor local ligero y listo al instante.
-- **🛡️ Título e Identidad Visual**: Título oficial limpio y libre de marcas de depuración en la versión de producción (`Prisma Upscaler · Super-Resolución por IA`).
+- **⚡ NVIDIA Image Scaling (NIS 1.0.3) Oficial**:
+  - Escalado espacial direccional de 6 toques y máscara de enfoque adaptativo por contraste en una pasada de cómputo GPU.
+  - Procesamiento instantáneo sin tiempos de carga de modelos neuronales.
+  - Totalmente acelerado en tarjetas gráficas **NVIDIA GeForce / RTX**, así como en GPUs AMD Radeon e Intel Graphics mediante backend Vulkan / DirectX 12.
+  - Factor de escala flexible (1x a 4x) y control de nitidez ajustable (0.0 a 1.0).
+
+- **🛡️ AMD FidelityFX™ Super Resolution 1 (FSR 1: EASU + RCAS)**:
+  - Integración de los algoritmos de referencia de FidelityFX: interpolación espacial adaptable a bordes (EASU) y filtro de nitidez adaptativo robusto (RCAS).
+  - Preserva bordes de alto contraste y microtexturas sin artefactos de halo.
+
+- **🚀 Compatibilidad Integral con NVIDIA & Adaptador Externo RTX**:
+  - **Inferencia Neuronal Local y Remota**: Modelos RealESRGAN (RRDBNet y SRVGGNet) acelerados en hardware NVIDIA mediante NCNN Vulkan.
+  - **Integración Externa Windows RTX**: Compatibilidad opcional mediante puente CLI para **DLSS Neural Rendering** (`dlss-nr`, reconstrucción a escala 1x) y **RTX Video Super Resolution** (`rtx-video`, escalado 1x a 4x) para usuarios con GPU GeForce RTX y runtime compatible, respetando términos oficiales de distribución.
+
+- **💻 CLI con Modo de Ejecución Local (`--local`)**:
+  - El cliente de línea de comandos `prisma-upscaler-cli` ahora puede operar de forma 100% autónoma en tu equipo sin necesidad de levantar el servidor Axum en segundo plano.
+  - Nuevos modificadores de control: `--engine <ncnn|nis|fsr1|dlss-nr|rtx-video>`, `--sharpness <0..1>`, `--devices` para auditar GPUs locales, `--gpu <idx>` y `--licenses` para visualizar avisos de licencias MIT integradas.
+
+- **🧩 Biblioteca Compartida `prisma-upscaler-processing`**:
+  - Cómputo unificado en Rust (`processing/`) compartido entre GUI, CLI y Servidor Axum.
+  - Validación preventiva de seguridad: límites de imagen hasta 16384×16384 y máximo 32 megapíxeles para evitar saturaciones de VRAM.
+  - Semáforo de concurrencia unitario en el servidor Axum para estabilidad térmica y mitigación definitiva de errores por falta de memoria de vídeo (Anti-OOM).
+
+- **🎨 Experiencia Visual en Desktop**:
+  - Acceso directo a los nuevos algoritmos espaciales desde el selector de motores y modelos.
+  - Habilitación de escala 1x para algoritmos de enfoque y reconstrucción.
+
+- Instalador de Windows modernizado con Inno Setup: pantalla única de entrada, progreso y éxito nativos, tema claro/oscuro automático, instalación por usuario sin elevación y actualización sin instalación paralela.
 
 ---
 
 ### Distribución Oficial (4 Versiones)
 
-1. **Desktop Instalable (NSIS)**: `Prisma_Upscaler_1.0.1_x64-setup.exe`
-2. **Desktop Portable (.zip)**: `Prisma_Upscaler_1.0.1_Portable.zip`
-3. **CLI Instalable (NSIS con PATH)**: `Prisma_Upscaler_CLI_1.0.1_x64-setup.exe`
-4. **CLI Portable (.zip)**: `Prisma_Upscaler_CLI_1.0.1_Portable.zip`
-5. **Sumas de Verificación**: `SHA256SUMS.txt`
+1. **Desktop Instalable (Inno Setup)**: `Prisma_Upscaler_1.0.2-setup.exe`
+2. **Desktop Portable (.zip)**: `Prisma_Upscaler_1.0.2_Portable.zip`
+3. **CLI Instalable (Inno Setup, registra el CLI en el PATH)**: `Prisma_Upscaler_CLI_1.0.2-setup.exe`
+4. **CLI Portable (.zip)**: `Prisma_Upscaler_CLI_1.0.2_Portable.zip`
+
+Archivo de sumas de verificación de los 4 artefactos: `SHA256SUMS.txt`.
+
+---
+
+### 📦 Descargas (Windows x64)
+
+1. **Desktop Instalable**: [Prisma_Upscaler_1.0.2-setup.exe](https://github.com/biglexj/Prisma-Upscaler/releases/download/v1.0.2/Prisma_Upscaler_1.0.2-setup.exe)
+2. **CLI Instalable**: [Prisma_Upscaler_CLI_1.0.2-setup.exe](https://github.com/biglexj/Prisma-Upscaler/releases/download/v1.0.2/Prisma_Upscaler_CLI_1.0.2-setup.exe)
+3. **Desktop Portable**: [Prisma_Upscaler_1.0.2_Portable.zip](https://github.com/biglexj/Prisma-Upscaler/releases/download/v1.0.2/Prisma_Upscaler_1.0.2_Portable.zip)
+4. **CLI Portable**: [Prisma_Upscaler_CLI_1.0.2_Portable.zip](https://github.com/biglexj/Prisma-Upscaler/releases/download/v1.0.2/Prisma_Upscaler_CLI_1.0.2_Portable.zip)
 
 ---
 

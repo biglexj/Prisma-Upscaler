@@ -2,6 +2,49 @@
 
 Registro histórico de cambios y versiones del proyecto Prisma Upscaler.
 
+## [1.0.2] - 2026-11-03
+
+### Resumen
+Prisma Upscaler v1.0.2 introduce una infraestructura de procesamiento multi-motor con integración de sombreadores espaciales de alta eficiencia (NVIDIA Image Scaling y AMD FidelityFX FSR 1), ejecución local autónoma en el cliente CLI, soporte modular para aceleración externa en hardware NVIDIA RTX (DLSS Neural Rendering y RTX Video Super Resolution) y la creación de la biblioteca compartida `prisma-upscaler-processing`.
+
+### Novedades y Mejoras
+- **Motores Espaciales de Ultra-Baja Latencia (NIS y FSR 1)**:
+  - **NVIDIA Image Scaling (NIS 1.0.3)**: Implementación de escalado direccional con filtrado de 6 toques y enfoque adaptativo por contraste. Compatible con GPUs NVIDIA GeForce/RTX, AMD Radeon e Intel Graphics mediante cómputo en Vulkan / DirectX 12.
+  - **AMD FidelityFX Super Resolution 1 (FSR 1)**: Canal de procesamiento en dos etapas combinando interpolación espacial adaptable a bordes (EASU) con filtrado de enfoque robusto (RCAS).
+  - Parámetro de nitidez configurable dinámicamente entre 0.0 y 1.0 (valor predeterminado: 0.5).
+  - Escalado configurable en factores 1x, 2x, 3x y 4x sin requerir descargas previas de modelos de inferencia pesados.
+
+- **Compatibilidad NVIDIA y Extensiones RTX**:
+  - Optimización del backend de inferencia NCNN Vulkan para GPUs NVIDIA Pascal, Turing, Ampere, Ada Lovelace y arquitecturas posteriores.
+  - Soporte de puente externo en Windows para DLSS Neural Rendering (`dlss-nr`, escala 1x para reconstrucción y desruido) y RTX Video Super Resolution (`rtx-video`, escalas 1x a 4x) para usuarios con entornos y hardware GeForce RTX compatibles.
+  - Inclusión de atribuciones formales de propiedad intelectual y licencias de terceros en `THIRD_PARTY_NOTICES.md`.
+
+- **Cliente CLI Autónomo y Versátil (`prisma-upscaler-cli`)**:
+  - **Modo Local (`--local`)**: Permite procesar imágenes directamente en el equipo sin necesidad de ejecutar el servidor Axum.
+  - Selección de motor mediante el argumento `--engine` (`ncnn`, `nis`, `fsr1`, `dlss-nr`, `rtx-video`).
+  - Ajuste de nitidez para algoritmos espaciales con `--sharpness`.
+  - Herramienta de auditoría de adaptadores de cómputo con `--devices` y selección manual de dispositivo con `--gpu`.
+  - Despliegue de licencias de componentes de terceros integradas mediante el flag `--licenses`.
+
+- **Crate Compartida `prisma-upscaler-processing`**:
+  - Unificación de algoritmos espaciales, decodificación segura de imágenes y orquestación de inferencia en una biblioteca Rust centralizada.
+  - Barreras de seguridad para protección de memoria: comprobación de dimensiones máximas (16384×16384 px) y límite de 32 millones de píxeles para evitar fallos de asignación en GPU (OOM).
+
+- **Servidor Microservicio Axum**:
+  - Nuevo endpoint `/api/v1/engines` que expone en tiempo real las capacidades y motores disponibles en la máquina anfitrión.
+  - Enrutamiento multipart en `/api/v1/upscale` con soporte para selección de motor y factores de nitidez.
+  - Concurrencia unitaria estricta mediante semáforo para preservar la estabilidad térmica y evitar saturación de memoria de vídeo compartida.
+
+- **Cliente Desktop**:
+  - Integración de los motores NIS y FSR 1 en el catálogo de modelos seleccionables.
+  - Habilitación de la escala 1x para operaciones de mejora y enfoque que no requieren remuestreo dimensional.
+
+- **Instalador de Windows modernizado (Inno Setup)**:
+  - El instalador EXE de Windows se genera ahora con la plantilla propia de Biglex en Inno Setup, con una pantalla única de entrada (presentación, ruta editable y botón principal), progreso y éxito nativos, tema claro/oscuro automático según Windows, esquinas nativas de Windows 11 e ícono centrado.
+  - La instalación es por usuario y sin elevación, la actualización se aplica en el mismo directorio sin instalar en paralelo, y la coexistencia con el instalador anterior (NSIS) queda documentada.
+
+---
+
 ## [1.0.1] - 2026-09-17
 
 ### Resumen

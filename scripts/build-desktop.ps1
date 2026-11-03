@@ -40,27 +40,13 @@ if (Test-Path $targetDesktopExe) {
     Write-Host "   • [Desktop GUI] $(Join-Path $releaseDir 'prisma-upscaler.exe')" -ForegroundColor Green
 }
 
-$nsisDir = Join-Path $root "target\release\bundle\nsis"
-if (Test-Path $nsisDir) {
-    # Limpiar instaladores de versiones viejas en release/
-    Get-ChildItem -Path $releaseDir -Filter "Prisma_Upscaler_*_x64-setup.exe" -ErrorAction SilentlyContinue | Where-Object { $_.Name -notlike "*_${version}_*" } | Remove-Item -Force -ErrorAction SilentlyContinue
-
-    $specificInstaller = Join-Path $nsisDir "Prisma Upscaler_${version}_x64-setup.exe"
-    $setupExe = $null
-    if (Test-Path $specificInstaller) {
-        $setupExe = $specificInstaller
-    } else {
-        $latest = Get-ChildItem -Path $nsisDir -Filter "*.exe" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-        if ($latest) { $setupExe = $latest.FullName }
-    }
-
-    if ($setupExe) {
-        $setupTargetName = "Prisma_Upscaler_${version}_x64-setup.exe"
-        Copy-Item -Path $setupExe -Destination (Join-Path $releaseDir $setupTargetName) -Force
-        Copy-Item -Path $setupExe -Destination (Join-Path $releaseDir "Prisma_Upscaler_Setup.exe") -Force
-        Write-Host "   • [Instalador NSIS] $(Join-Path $releaseDir $setupTargetName)" -ForegroundColor Green
-        Write-Host "   • [Instalador NSIS] $(Join-Path $releaseDir 'Prisma_Upscaler_Setup.exe')" -ForegroundColor Green
-    }
+$innoBuildScript = Join-Path $root "packaging\windows\build-installer.ps1"
+if (Test-Path $innoBuildScript) {
+    # El instalador oficial de Windows lo genera Inno Setup (Biglex Modern 2.0).
+    & $innoBuildScript -Version $version -SkipBuild
+    if ($LASTEXITCODE -ne 0) { throw "Error al compilar el instalador Inno Setup" }
+    $setupTargetName = "Prisma_Upscaler_${version}-setup.exe"
+    Write-Host "   • [Instalador Inno] $(Join-Path $releaseDir $setupTargetName)" -ForegroundColor Green
 }
 
 Write-Host "`n🎉 ¡Completado! Todos los binarios e instaladores están en 'release/'." -ForegroundColor Green

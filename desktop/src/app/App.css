@@ -443,7 +443,7 @@ input:checked + .toggle-slider:before {
 
 .scale-buttons-row {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 6px;
 }
 
@@ -886,16 +886,38 @@ input:checked + .toggle-slider:before {
 }
 
 .comparator-curtain-layer img {
-  max-width: calc(100% - 32px);
-  max-height: calc(100% - 32px);
-  width: auto;
-  height: auto;
+  width: 100%;
+  height: 100%;
+  max-width: 100%;
+  max-height: 100%;
   object-fit: contain;
+  object-position: center center;
   pointer-events: none;
   user-select: none;
   -webkit-user-select: none;
   -webkit-user-drag: none;
-  border-radius: 4px;
+  border-radius: 0;
+  display: block;
+}
+
+.comparator-curtain-layer img.is-cover {
+  object-fit: cover;
+  object-position: center center;
+}
+
+.comparator-curtain-layer img.is-contain {
+  object-fit: contain;
+  object-position: center center;
+}
+
+.tool-btn.fit-toggle-btn {
+  gap: 5px;
+}
+
+.tool-btn.fit-toggle-btn.active {
+  background: rgba(99, 102, 241, 0.15);
+  border-color: var(--primary);
+  color: #818cf8;
 }
 
 .comparator-curtain-layer.is-clipped {
@@ -1836,6 +1858,7 @@ input:checked + .toggle-slider:before {
 }
 
 .model-modal-body {
+  min-height: 0;
   padding: 16px 24px;
   display: flex;
   flex-direction: column;
@@ -1860,6 +1883,7 @@ input:checked + .toggle-slider:before {
 }
 
 .model-card-item {
+  flex-shrink: 0;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -1901,6 +1925,34 @@ input:checked + .toggle-slider:before {
   min-width: 0;
   flex: 1 1 0%;
   overflow: hidden;
+}
+
+.model-card-heading { min-width: 0; }
+
+.model-group-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.model-card-status {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  flex-shrink: 0;
+  gap: 6px;
+}
+
+.model-card-item:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.model-empty-state {
+  margin: 12px 0;
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 1.6;
 }
 
 .model-card-icon {
@@ -2097,6 +2149,10 @@ input:checked + .toggle-slider:before {
 }
 
 .model-modal-footer .modal-tip-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
   font-size: 12px;
   color: var(--text-muted);
 }
@@ -2961,6 +3017,9 @@ input:checked + .toggle-slider:before {
 }
 
 .inline-settings-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   background: none;
   border: none;
   color: #818cf8;
@@ -2974,6 +3033,55 @@ input:checked + .toggle-slider:before {
 
 .inline-settings-link:hover {
   color: #c7d2fe;
+}
+
+.model-modal-footer .modal-save-btn { flex-shrink: 0; }
+.model-card-comparativa-wrapper[hidden] { display: none; }
+
+.status-indicator-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.status-indicator-row .status-dot { flex-shrink: 0; }
+.status-indicator-row .status-dot.online { color: #34d399; }
+.status-indicator-row .status-dot.offline { color: #fb7185; }
+.status-text-group { display: flex; flex-direction: column; gap: 3px; }
+.status-label { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; }
+.status-subtext { color: var(--text-muted); font-size: 12px; }
+
+.about-license-details {
+  min-width: 0;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.about-license-details summary { cursor: pointer; color: var(--text-main); }
+.license-notices { line-height: 1.65; overflow-wrap: anywhere; }
+.license-notices h4 { color: var(--text-main); margin: 16px 0 8px; }
+.license-notices p, .license-notices ul { margin: 12px 0; }
+.license-notices ul { padding-left: 22px; }
+.license-notices code { font-size: 0.95em; }
+
+.model-installed-actions, .model-remove-confirm {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.model-remove-confirm { font-size: 12px; }
+.model-remove-btn { color: #fb7185; }
+.optional-footer { flex-wrap: wrap; }
+
+@media (max-width: 540px) {
+  .model-modal-body { padding: 12px; }
+  .model-card-top { flex-wrap: wrap; }
+  .model-card-status { flex-direction: row; flex-wrap: wrap; align-items: center; }
+  .model-card-icon-title { flex-basis: 100%; }
+  .model-modal-footer { flex-wrap: wrap; padding: 12px; }
+  .model-modal-footer .modal-save-btn { margin-left: auto; }
 }
 
 /* --- Panel Acerca de (About & Soporte Oficial) --- */

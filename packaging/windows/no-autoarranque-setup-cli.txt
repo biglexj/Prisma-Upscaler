@@ -1,0 +1,14 @@
+Este instalador (setup-cli.iss) NO arranca la aplicacion al terminar la
+instalacion, a proposito.
+
+El instalador de Prisma-Upscaler CLI empaqueta una herramienta de linea de
+comandos. Lanzarla al final de la instalacion abriria una consola vacia sin
+que el usuario la haya pedido, y ademas el proceso hijo heredaria el contexto
+del instalador, que es la causa del fallo 0xc00004bc (STATUS_REDIRECTION_TRUST
+_FAILURE) ya diagnosticado en este workspace.
+
+Este archivo es el marcador que usa Check-Packaging.ps1 para declarar esa
+decision. No lo borres: sin el, el validador rechaza el empaquetado.
+
+El instalador principal (setup.iss, la app de escritorio) SI arranca la app al
+terminar y lo hace a traves de {win}\explorer.exe.

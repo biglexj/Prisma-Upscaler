@@ -1,9 +1,9 @@
 use std::path::{Path, PathBuf};
+mod model_files;
 
 #[tauri::command]
 fn get_default_server_url() -> String {
-    std::env::var("PRISMA_UPSCALER_URL")
-        .unwrap_or_else(|_| "http://localhost:8085".to_string())
+    std::env::var("PRISMA_UPSCALER_URL").unwrap_or_else(|_| "http://localhost:8085".to_string())
 }
 
 #[tauri::command]
@@ -13,7 +13,7 @@ fn list_images_in_dir(dir_path: String) -> Result<Vec<String>, String> {
         return Err("La ruta especificada no es un directorio válido".into());
     }
 
-    let valid_exts = ["png", "jpg", "jpeg", "webp"];
+    let valid_exts = ["png", "jpg", "jpeg", "webp", "heic", "heif", "avif"];
     let mut results = Vec::new();
 
     let entries = std::fs::read_dir(path).map_err(|e| e.to_string())?;
@@ -22,7 +22,10 @@ fn list_images_in_dir(dir_path: String) -> Result<Vec<String>, String> {
         if entry_path.is_file() {
             if let Some(ext) = entry_path.extension().and_then(|e| e.to_str()) {
                 if valid_exts.contains(&ext.to_lowercase().as_str()) {
-                    let file_name = entry_path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+                    let file_name = entry_path
+                        .file_name()
+                        .and_then(|n| n.to_str())
+                        .unwrap_or("");
                     if !file_name.contains("_upscaled_") {
                         results.push(entry_path.display().to_string());
                     }
@@ -36,23 +39,16 @@ fn list_images_in_dir(dir_path: String) -> Result<Vec<String>, String> {
 }
 
 #[tauri::command]
-fn read_image_data_url(file_path: String) -> Result<String, String> {
-    let path = Path::new(&file_path);
-    if !path.exists() {
-        return Err("El archivo no existe".into());
-    }
-
-    let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
-    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("png").to_lowercase();
-    let mime = match ext.as_str() {
-        "jpg" | "jpeg" => "image/jpeg",
-        "webp" => "image/webp",
-        _ => "image/png",
-    };
-
-    use base64::Engine as _;
-    let encoded = base64::engine::general_purpose::STANDARD.encode(&bytes);
-    Ok(format!("data:{};base64,{}", mime, encoded))
+async fn read_image_data_url(file_path: String) -> Result<String, String> {
+    tokio::task::spawn_blocking(move || {
+        let (bytes, mime) = prisma_upscaler_processing::image_io::preview(Path::new(&file_path))
+            .map_err(|e| format!("{e:#}"))?;
+        use base64::Engine as _;
+        let encoded = base64::engine::general_purpose::STANDARD.encode(&bytes);
+        Ok(format!("data:{mime};base64,{encoded}"))
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -73,7 +69,15 @@ fn save_upscaled_file(output_path: String, image_bytes: Vec<u8>) -> Result<(), S
         }
     }
 
-    std::fs::write(&path, &image_bytes).map_err(|e| e.to_string())?;
+    use std::io::Write;
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&path)
+        .map_err(|e| {
+            format!("No se pudo crear la salida; utiliza otro nombre si ya existe: {e}")
+        })?;
+    file.write_all(&image_bytes).map_err(|e| e.to_string())?;
     Ok(())
 }
 
@@ -148,7 +152,9 @@ fn get_launch_args() -> Option<String> {
     let args: Vec<String> = std::env::args().collect();
     if args.len() > 1 {
         let candidate = &args[1];
-        if candidate.starts_with("prisma-upscaler://") || candidate.starts_with("aurora-synapse://upscaler/") {
+        if candidate.starts_with("prisma-upscaler://")
+            || candidate.starts_with("aurora-synapse://upscaler/")
+        {
             if let Some(pos) = candidate.find("path=") {
                 let path_part = &candidate[pos + 5..];
                 let clean_path = path_part.split('&').next().unwrap_or(path_part);
@@ -191,13 +197,16 @@ fn save_clipboard_image(data_url: String) -> Result<String, String> {
         .unwrap_or(0);
 
     let file_path = temp_dir.join(format!("Imagen_del_Portapapeles_{}.png", timestamp));
-    std::fs::write(&file_path, &bytes).map_err(|e| format!("Error guardando archivo temporal: {}", e))?;
+    std::fs::write(&file_path, &bytes)
+        .map_err(|e| format!("Error guardando archivo temporal: {}", e))?;
 
     Ok(file_path.display().to_string())
 }
 
 #[derive(serde::Serialize)]
 pub struct LocalEngineInfo {
+    pub spatial_devices: Vec<String>,
+    pub visual_enhancer_configured: bool,
     pub installed: bool,
     pub engine_dir: String,
     pub binary_path: String,
@@ -243,7 +252,10 @@ pub fn get_engine_dir() -> PathBuf {
             }
             // En desarrollo cargo target/debug/../../engine -> src-tauri/engine
             let target_debug_engine = parent.join("..").join("..").join("engine");
-            if target_debug_engine.join("realesrgan-ncnn-vulkan.exe").exists() {
+            if target_debug_engine
+                .join("realesrgan-ncnn-vulkan.exe")
+                .exists()
+            {
                 if let Ok(canonical) = target_debug_engine.canonicalize() {
                     return canonical;
                 }
@@ -256,7 +268,9 @@ pub fn get_engine_dir() -> PathBuf {
     #[cfg(target_os = "windows")]
     {
         if let Ok(local_app_data) = std::env::var("LOCALAPPDATA") {
-            let local_engine = PathBuf::from(local_app_data).join("PrismaUpscaler").join("engine");
+            let local_engine = PathBuf::from(local_app_data)
+                .join("PrismaUpscaler")
+                .join("engine");
             if local_engine.join("realesrgan-ncnn-vulkan.exe").exists() {
                 return local_engine;
             }
@@ -275,7 +289,9 @@ pub fn get_engine_dir() -> PathBuf {
     #[cfg(target_os = "windows")]
     {
         if let Ok(local_app_data) = std::env::var("LOCALAPPDATA") {
-            return PathBuf::from(local_app_data).join("PrismaUpscaler").join("engine");
+            return PathBuf::from(local_app_data)
+                .join("PrismaUpscaler")
+                .join("engine");
         }
     }
 
@@ -317,6 +333,8 @@ fn check_local_engine() -> LocalEngineInfo {
     onnx_models.sort();
 
     LocalEngineInfo {
+        spatial_devices: prisma_upscaler_processing::spatial::adapters(),
+        visual_enhancer_configured: prisma_upscaler_processing::visual_enhancer_available(),
         installed,
         engine_dir: engine_dir.display().to_string(),
         binary_path: binary_path.display().to_string(),
@@ -341,16 +359,22 @@ async fn install_local_engine() -> Result<LocalEngineInfo, String> {
         .build()
         .map_err(|e| format!("Error creando cliente HTTP: {}", e))?;
 
-    let response = client.get(URL)
+    let response = client
+        .get(URL)
         .send()
         .await
         .map_err(|e| format!("Error descargando motor de Real-ESRGAN: {}", e))?;
 
     if !response.status().is_success() {
-        return Err(format!("Fallo descarga HTTP del motor: status {}", response.status()));
+        return Err(format!(
+            "Fallo descarga HTTP del motor: status {}",
+            response.status()
+        ));
     }
 
-    let bytes = response.bytes().await
+    let bytes = response
+        .bytes()
+        .await
         .map_err(|e| format!("Error leyendo bytes del motor: {}", e))?;
 
     let temp_zip = std::env::temp_dir().join("realesrgan-ncnn-vulkan-temp.zip");
@@ -476,24 +500,40 @@ async fn download_optional_model(model_id: String) -> Result<LocalEngineInfo, St
     let bin_path = models_dir.join(format!("{}.bin", base_name));
 
     // Descargar .param
-    let param_resp = client.get(param_url).send().await
+    let param_resp = client
+        .get(param_url)
+        .send()
+        .await
         .map_err(|e| format!("Error descargando archivo .param de {}: {}", base_name, e))?;
     if !param_resp.status().is_success() {
-        return Err(format!("Fallo HTTP al descargar .param: status {}", param_resp.status()));
+        return Err(format!(
+            "Fallo HTTP al descargar .param: status {}",
+            param_resp.status()
+        ));
     }
-    let param_bytes = param_resp.bytes().await
+    let param_bytes = param_resp
+        .bytes()
+        .await
         .map_err(|e| format!("Error leyendo bytes .param: {}", e))?;
     std::fs::write(&param_path, &param_bytes)
         .map_err(|e| format!("Error guardando archivo .param: {}", e))?;
 
     // Descargar .bin
-    let bin_resp = client.get(bin_url).send().await
+    let bin_resp = client
+        .get(bin_url)
+        .send()
+        .await
         .map_err(|e| format!("Error descargando archivo .bin de {}: {}", base_name, e))?;
     if !bin_resp.status().is_success() {
         let _ = std::fs::remove_file(&param_path);
-        return Err(format!("Fallo HTTP al descargar .bin: status {}", bin_resp.status()));
+        return Err(format!(
+            "Fallo HTTP al descargar .bin: status {}",
+            bin_resp.status()
+        ));
     }
-    let bin_bytes = bin_resp.bytes().await
+    let bin_bytes = bin_resp
+        .bytes()
+        .await
         .map_err(|e| format!("Error leyendo bytes .bin: {}", e))?;
     std::fs::write(&bin_path, &bin_bytes)
         .map_err(|e| format!("Error guardando archivo .bin: {}", e))?;
@@ -514,6 +554,40 @@ async fn upscale_local_native(
     model: String,
     custom_output_dir: Option<String>,
 ) -> Result<LocalUpscaleResult, String> {
+    if matches!(model.as_str(), "nis" | "fsr1" | "dlss-nr" | "rtx-video") {
+        let engine = model
+            .parse::<prisma_upscaler_processing::Engine>()
+            .map_err(|e| e.to_string())?;
+        let input = PathBuf::from(&input_path);
+        let output_dir = custom_output_dir
+            .as_ref()
+            .map(PathBuf::from)
+            .unwrap_or_else(|| {
+                if input_path.to_lowercase().contains("temp") {
+                    PathBuf::from(get_default_output_dir())
+                } else {
+                    input.parent().unwrap_or(Path::new(".")).to_owned()
+                }
+            });
+        std::fs::create_dir_all(&output_dir).map_err(|e| e.to_string())?;
+        let stem = input
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("imagen");
+        let output = output_dir.join(format!("{stem}_upscaled_{model}_{scale}x.png"));
+        let start = std::time::Instant::now();
+        let output_path = output.display().to_string();
+        tokio::task::spawn_blocking(move || {
+            prisma_upscaler_processing::process(&input, &output, engine, scale, 0.5, None)
+        })
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())?;
+        return Ok(LocalUpscaleResult {
+            output_path,
+            duration_secs: start.elapsed().as_secs_f64(),
+        });
+    }
     let start_time = std::time::Instant::now();
     let engine_dir = get_engine_dir();
     let bin_path = engine_dir.join("realesrgan-ncnn-vulkan.exe");
@@ -531,8 +605,14 @@ async fn upscale_local_native(
         return Err("El archivo de entrada no existe".into());
     }
 
-    let file_stem = in_path.file_stem().and_then(|s| s.to_str()).unwrap_or("imagen");
-    let ext = in_path.extension().and_then(|e| e.to_str()).unwrap_or("png");
+    let file_stem = in_path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("imagen");
+    let ext = in_path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("png");
     let out_file_name = format!("{}_upscaled_{}x.{}", file_stem, scale, ext);
 
     let out_dir = if let Some(ref custom) = custom_output_dir {
@@ -562,12 +642,10 @@ async fn upscale_local_native(
         "ultramix" | "ultramix_balanced" => "ultramix_balanced".to_string(),
         "siax" | "siax_anime" => "siax_anime".to_string(),
         m if m.contains("animesharp") => "animesharp".to_string(),
-        m if m.contains("animevideo") => {
-            match scale {
-                2 => "realesr-animevideov3-x2".to_string(),
-                3 => "realesr-animevideov3-x3".to_string(),
-                _ => "realesr-animevideov3-x4".to_string(),
-            }
+        m if m.contains("animevideo") => match scale {
+            2 => "realesr-animevideov3-x2".to_string(),
+            3 => "realesr-animevideov3-x3".to_string(),
+            _ => "realesr-animevideov3-x4".to_string(),
         },
         other if !other.is_empty() => model.clone(),
         _ => "realesrgan-x4plus-anime".to_string(),
@@ -582,6 +660,17 @@ async fn upscale_local_native(
     } else {
         scale
     };
+
+    let source_to_decode = in_path.clone();
+    let (_input_work, in_path) = tokio::task::spawn_blocking(move || -> Result<_, String> {
+        let work = tempfile::tempdir().map_err(|e| e.to_string())?;
+        let input = work.path().join("input.png");
+        prisma_upscaler_processing::image_io::normalize_png(&source_to_decode, &input)
+            .map_err(|e| format!("{e:#}"))?;
+        Ok((work, input))
+    })
+    .await
+    .map_err(|e| e.to_string())??;
     let engine_output_path = if is_downscale_needed {
         final_output_path.with_extension("raw_4x_temp.png")
     } else {
@@ -609,20 +698,29 @@ async fn upscale_local_native(
     for tile in tile_candidates {
         let mut cmd = tokio::process::Command::new(&bin_path);
         cmd.current_dir(&engine_dir)
-            .arg("-i").arg(&in_path)
-            .arg("-o").arg(&engine_output_path)
-            .arg("-s").arg(actual_engine_scale.to_string())
-            .arg("-m").arg(models_arg)
-            .arg("-n").arg(&normalized_model)
-            .arg("-g").arg("0")
-            .arg("-t").arg(tile);
+            .arg("-i")
+            .arg(&in_path)
+            .arg("-o")
+            .arg(&engine_output_path)
+            .arg("-s")
+            .arg(actual_engine_scale.to_string())
+            .arg("-m")
+            .arg(models_arg)
+            .arg("-n")
+            .arg(&normalized_model)
+            .arg("-g")
+            .arg("0")
+            .arg("-t")
+            .arg(tile);
 
         #[cfg(target_os = "windows")]
         {
             cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
         }
 
-        let output = cmd.output().await
+        let output = cmd
+            .output()
+            .await
             .map_err(|e| format!("Error al invocar motor NCNN: {}", e))?;
 
         if output.status.success() && engine_output_path.exists() {
@@ -633,13 +731,20 @@ async fn upscale_local_native(
         let stderr = String::from_utf8_lossy(&output.stderr).to_string();
         let stdout = String::from_utf8_lossy(&output.stdout).to_string();
         let _ = tokio::fs::remove_file(&engine_output_path).await;
-        let err_msg = if !stderr.trim().is_empty() { stderr } else { stdout };
+        let err_msg = if !stderr.trim().is_empty() {
+            stderr
+        } else {
+            stdout
+        };
 
         if err_msg.contains("vkAllocateMemory failed") || err_msg.contains("out of device memory") {
             last_error_msg = format!("Memoria insuficiente con tile {}: {}", tile, err_msg.trim());
             continue;
         } else {
-            return Err(format!("Fallo del motor de inferencia NCNN: {}", err_msg.trim()));
+            return Err(format!(
+                "Fallo del motor de inferencia NCNN: {}",
+                err_msg.trim()
+            ));
         }
     }
 
@@ -647,8 +752,13 @@ async fn upscale_local_native(
         // En GPUs integradas con VRAM compartida reducida (e.g. AMD Radeon 780M / Intel Iris),
         // si un modelo denso (como AnimeSharp o NMKD Siax) produce vkAllocateMemory failed,
         // intentamos automáticamente con el modelo ligero de alta compatibilidad (realesrgan-x4plus-anime / realesr-animevideov3).
-        if last_error_msg.contains("vkAllocateMemory failed") || last_error_msg.contains("out of device memory") {
-            let fallback_model = if normalized_model.contains("anime") || normalized_model.contains("art") || normalized_model.contains("sharp") {
+        if last_error_msg.contains("vkAllocateMemory failed")
+            || last_error_msg.contains("out of device memory")
+        {
+            let fallback_model = if normalized_model.contains("anime")
+                || normalized_model.contains("art")
+                || normalized_model.contains("sharp")
+            {
                 "realesrgan-x4plus-anime"
             } else {
                 "realesr-animevideov3-x4"
@@ -656,14 +766,22 @@ async fn upscale_local_native(
 
             if fallback_model != normalized_model.as_str() {
                 let mut fallback_cmd = tokio::process::Command::new(&bin_path);
-                fallback_cmd.current_dir(&engine_dir)
-                    .arg("-i").arg(&in_path)
-                    .arg("-o").arg(&engine_output_path)
-                    .arg("-s").arg(actual_engine_scale.to_string())
-                    .arg("-m").arg(models_arg)
-                    .arg("-n").arg(fallback_model)
-                    .arg("-g").arg("0")
-                    .arg("-t").arg("64");
+                fallback_cmd
+                    .current_dir(&engine_dir)
+                    .arg("-i")
+                    .arg(&in_path)
+                    .arg("-o")
+                    .arg(&engine_output_path)
+                    .arg("-s")
+                    .arg(actual_engine_scale.to_string())
+                    .arg("-m")
+                    .arg(models_arg)
+                    .arg("-n")
+                    .arg(fallback_model)
+                    .arg("-g")
+                    .arg("0")
+                    .arg("-t")
+                    .arg("64");
 
                 #[cfg(target_os = "windows")]
                 {
@@ -701,7 +819,8 @@ async fn upscale_local_native(
                 target_h,
                 image::imageops::FilterType::Lanczos3,
             );
-            resized.save(&target_out)
+            resized
+                .save(&target_out)
                 .map_err(|e| format!("Error guardando salida reescalada: {}", e))?;
             let _ = std::fs::remove_file(&temp_path);
             Ok(())
@@ -723,7 +842,9 @@ fn get_default_output_dir() -> String {
     #[cfg(target_os = "windows")]
     {
         if let Ok(userprofile) = std::env::var("USERPROFILE") {
-            let pictures = PathBuf::from(userprofile).join("Pictures").join("Prisma Upscaler");
+            let pictures = PathBuf::from(userprofile)
+                .join("Pictures")
+                .join("Prisma Upscaler");
             if !pictures.exists() {
                 let _ = std::fs::create_dir_all(&pictures);
             }
@@ -760,6 +881,12 @@ fn import_model_file(source_path: String) -> Result<String, String> {
     Ok(file_name.to_string_lossy().to_string())
 }
 
+#[tauri::command]
+fn remove_local_model(model_id: String) -> Result<LocalEngineInfo, String> {
+    model_files::remove_model_files(&get_engine_dir().join("models"), &model_id)?;
+    Ok(check_local_engine())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -787,6 +914,7 @@ pub fn run() {
             show_in_folder,
             open_models_folder,
             import_model_file,
+            remove_local_model,
             open_url,
             check_local_engine,
             install_local_engine,

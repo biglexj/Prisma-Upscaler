@@ -29,7 +29,12 @@ pub struct Upscaler {
 }
 
 impl Upscaler {
-    pub fn new(binary_path: impl Into<PathBuf>, models_dir: impl Into<PathBuf>, gpu_id: i32, timeout_secs: u64) -> Self {
+    pub fn new(
+        binary_path: impl Into<PathBuf>,
+        models_dir: impl Into<PathBuf>,
+        gpu_id: i32,
+        timeout_secs: u64,
+    ) -> Self {
         Self {
             binary_path: binary_path.into(),
             models_dir: models_dir.into(),
@@ -62,13 +67,29 @@ impl Upscaler {
         model_name: &str,
     ) -> Result<(), UpscaleError> {
         if !self.binary_path.exists() {
-            return Err(UpscaleError::BinaryNotFound(self.binary_path.display().to_string()));
+            return Err(UpscaleError::BinaryNotFound(
+                self.binary_path.display().to_string(),
+            ));
         }
         if !self.models_dir.exists() {
-            return Err(UpscaleError::ModelsNotFound(self.models_dir.display().to_string()));
+            return Err(UpscaleError::ModelsNotFound(
+                self.models_dir.display().to_string(),
+            ));
         }
 
         let model = Self::normalize_model_name(model_name);
+        let task_input = input_path.to_owned();
+        let prepared = tokio::task::spawn_blocking(move || -> anyhow::Result<_> {
+            let work = tempfile::tempdir()?;
+            let normalized = work.path().join("input.png");
+            crate::image_io::normalize_png(&task_input, &normalized)?;
+            Ok((work, normalized))
+        })
+        .await
+        .map_err(|e| UpscaleError::ExecutionFailed(e.to_string()))?
+        .map_err(|e| UpscaleError::ExecutionFailed(e.to_string()))?;
+        let (_input_work, normalized_input) = prepared;
+        let input_path = normalized_input.as_path();
 
         // Los modelos basados en arquitectura x4 (realesrgan-x4plus, anime, remacri, ultrasharp, ultramix)
         // sufren un bug crítico de desajuste de mosaicos (tiling) dentro de realesrgan-ncnn-vulkan
@@ -85,7 +106,9 @@ impl Upscaler {
 
         let bin_parent = self.binary_path.parent().unwrap_or(Path::new("."));
         let models_arg = if self.models_dir.starts_with(bin_parent) {
-            self.models_dir.strip_prefix(bin_parent).unwrap_or(Path::new("models"))
+            self.models_dir
+                .strip_prefix(bin_parent)
+                .unwrap_or(Path::new("models"))
         } else {
             &self.models_dir
         };
@@ -98,14 +121,22 @@ impl Upscaler {
 
         for tile in tile_candidates {
             let mut cmd = Command::new(&self.binary_path);
+            cmd.kill_on_drop(true);
             cmd.current_dir(bin_parent)
-                .arg("-i").arg(input_path)
-                .arg("-o").arg(&engine_output_path)
-                .arg("-s").arg(actual_engine_scale.to_string())
-                .arg("-m").arg(models_arg)
-                .arg("-n").arg(&model)
-                .arg("-g").arg(self.gpu_id.to_string())
-                .arg("-t").arg(tile);
+                .arg("-i")
+                .arg(input_path)
+                .arg("-o")
+                .arg(&engine_output_path)
+                .arg("-s")
+                .arg(actual_engine_scale.to_string())
+                .arg("-m")
+                .arg(models_arg)
+                .arg("-n")
+                .arg(&model)
+                .arg("-g")
+                .arg(self.gpu_id.to_string())
+                .arg("-t")
+                .arg(tile);
 
             tracing::info!(
                 "Invocando inferencia NCNN: {:?} -i {:?} -o {:?} -s {} (escala final: {}x) -n {} -g {} -t {}",
@@ -134,17 +165,35 @@ impl Upscaler {
             let stderr = String::from_utf8_lossy(&output.stderr).to_string();
             let stdout = String::from_utf8_lossy(&output.stdout).to_string();
             let _ = tokio::fs::remove_file(&engine_output_path).await;
-            let err_msg = if !stderr.trim().is_empty() { stderr.clone() } else { stdout.clone() };
+            let err_msg = if !stderr.trim().is_empty() {
+                stderr.clone()
+            } else {
+                stdout.clone()
+            };
 
-            if err_msg.contains("vkAllocateMemory failed") || err_msg.contains("out of device memory") {
-                tracing::warn!("Fallo de asignación de memoria Vulkan con tile {}. Reintentando...", tile);
+            if err_msg.contains("vkAllocateMemory failed")
+                || err_msg.contains("out of device memory")
+            {
+                tracing::warn!(
+                    "Fallo de asignación de memoria Vulkan con tile {}. Reintentando...",
+                    tile
+                );
                 last_error = Some(UpscaleError::ProcessFailed {
                     code: output.status.code(),
-                    stderr: format!("Memoria de GPU insuficiente con tile {}: {}", tile, err_msg.trim()),
+                    stderr: format!(
+                        "Memoria de GPU insuficiente con tile {}: {}",
+                        tile,
+                        err_msg.trim()
+                    ),
                 });
                 continue;
             } else {
-                tracing::error!("Motor falló: status={:?}, stdout={}, stderr={}", output.status.code(), stdout, stderr);
+                tracing::error!(
+                    "Motor falló: status={:?}, stdout={}, stderr={}",
+                    output.status.code(),
+                    stdout,
+                    stderr
+                );
                 return Err(UpscaleError::ProcessFailed {
                     code: output.status.code(),
                     stderr: err_msg,
@@ -160,17 +209,25 @@ impl Upscaler {
         if is_downscale_needed {
             let temp_path = engine_output_path.clone();
             let out_target = output_path.to_path_buf();
-            
+
             tokio::task::spawn_blocking(move || -> Result<(), UpscaleError> {
-                let img_4x = image::open(&temp_path)
-                    .map_err(|e| UpscaleError::ExecutionFailed(format!("Error leyendo imagen 4x intermedia: {}", e)))?;
-                
+                let img_4x = image::open(&temp_path).map_err(|e| {
+                    UpscaleError::ExecutionFailed(format!(
+                        "Error leyendo imagen 4x intermedia: {}",
+                        e
+                    ))
+                })?;
+
                 let target_w = ((img_4x.width() as f64 / 4.0) * scale as f64).round() as u32;
                 let target_h = ((img_4x.height() as f64 / 4.0) * scale as f64).round() as u32;
 
                 tracing::info!(
                     "Redimensionando salida 4x ({}x{}) a {}x ({}x{}) con filtro Lanczos3",
-                    img_4x.width(), img_4x.height(), scale, target_w, target_h
+                    img_4x.width(),
+                    img_4x.height(),
+                    scale,
+                    target_w,
+                    target_h
                 );
 
                 let resized = image::imageops::resize(
@@ -180,14 +237,23 @@ impl Upscaler {
                     image::imageops::FilterType::Lanczos3,
                 );
 
-                resized.save(&out_target)
-                    .map_err(|e| UpscaleError::ExecutionFailed(format!("Error guardando imagen escalada final: {}", e)))?;
+                resized.save(&out_target).map_err(|e| {
+                    UpscaleError::ExecutionFailed(format!(
+                        "Error guardando imagen escalada final: {}",
+                        e
+                    ))
+                })?;
 
                 let _ = std::fs::remove_file(&temp_path);
                 Ok(())
             })
             .await
-            .map_err(|e| UpscaleError::ExecutionFailed(format!("Fallo en tarea asíncrona de reescalado: {}", e)))??;
+            .map_err(|e| {
+                UpscaleError::ExecutionFailed(format!(
+                    "Fallo en tarea asíncrona de reescalado: {}",
+                    e
+                ))
+            })??;
         }
 
         if !output_path.exists() {

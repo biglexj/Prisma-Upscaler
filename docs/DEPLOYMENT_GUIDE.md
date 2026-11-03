@@ -240,3 +240,10 @@ Al lanzar una tarea de escalado, verás que la utilización de GPU y la memoria 
 
 ### 3. ¿Puedo procesar varias imágenes a la vez?
 Prisma Upscaler implementa un semáforo de concurrencia estricto de valor `1` por GPU en el servidor. Esto previene saturación de VRAM (*Out of Memory* / OOM) y evita thermal throttling. Las tareas adicionales enviadas (por lotes o por varios clientes) entran en cola ordenada y se procesan una tras otra a máxima velocidad.
+
+## Motores espaciales y versión mínima
+
+Para la implementación compartida NIS/AMD FSR 1 y el servidor sin GUI consulta
+[MULTIVENDOR_ENGINES.md](MULTIVENDOR_ENGINES.md). No requiere los modelos NCNN
+descritos en esta guía. Ahora `ready` también puede indicar disponibilidad
+espacial; `engine_ready`/`models_ready` siguen describiendo NCNN.

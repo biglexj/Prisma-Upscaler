@@ -40,38 +40,68 @@ if (!(Test-Path $ReleaseDir)) {
     New-Item -ItemType Directory -Path $ReleaseDir -Force | Out-Null
 }
 
-function Get-MakeNsisPath {
-    $candidates = @(
-        (Join-Path $env:LOCALAPPDATA "tauri\NSIS\makensis.exe"),
-        (Join-Path $env:LOCALAPPDATA "tauri\NSIS\Bin\makensis.exe"),
-        "C:\Program Files (x86)\NSIS\makensis.exe",
-        "C:\Program Files\NSIS\makensis.exe"
-    )
-    foreach ($cand in $candidates) {
-        if (Test-Path $cand) { return $cand }
+# SHA-256 con la API de .NET: Get-FileHash no existe en el modulo
+# Microsoft.PowerShell.Utility cuando powershell se invoca con -NoProfile,
+# que es como lo llama el pipeline de release (mismo criterio que
+# packaging\windows\build-installer.ps1).
+function Get-Sha256Hex {
+    param([Parameter(Mandatory)][string]$LiteralPath)
+    $algo = [System.Security.Cryptography.SHA256]::Create()
+    $stream = $null
+    try {
+        $stream = [System.IO.File]::OpenRead($LiteralPath)
+        return ([BitConverter]::ToString($algo.ComputeHash($stream))).Replace('-', '').ToLowerInvariant()
     }
-    $inPath = Get-Command makensis.exe -ErrorAction SilentlyContinue
-    if ($inPath) { return $inPath.Source }
-    return $null
+    finally {
+        if ($stream) { $stream.Dispose() }
+        $algo.Dispose()
+    }
+}
+
+# Genera SHA256SUMS.txt con SHA-256 en minusculas, una linea por artefacto:
+# "<hash>  <nombre>". Solo para los artefactos previstos para publicacion.
+function New-Sha256ChecksumFile {
+    param(
+        [Parameter(Mandatory)][string]$Directory,
+        [Parameter(Mandatory)][string[]]$Files
+    )
+    $lines = foreach ($file in $Files) {
+        $filePath = Join-Path $Directory $file
+        if (Test-Path -LiteralPath $filePath) {
+            "{0}  {1}" -f (Get-Sha256Hex -LiteralPath $filePath), $file
+        }
+    }
+    $target = Join-Path $Directory "SHA256SUMS.txt"
+    $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+    [System.IO.File]::WriteAllLines($target, $lines, $utf8NoBom)
+    return $target
 }
 
 # 3. Desplegar exactamente las 4 versiones oficiales a release/
 Write-Host "`n📦 Generando las 4 Versiones Oficiales en 'release/'..." -ForegroundColor Cyan
 
 $currentVersion = (Get-Content (Join-Path $DesktopDir "package.json") -Raw | ConvertFrom-Json).version
-$nsisDir = Join-Path $ProjectRoot "target\release\bundle\nsis"
-$targetReleaseDir = Join-Path $ProjectRoot "target\release"
 
-# 1. Desktop — Instalable
-$installerTarget = Join-Path $ReleaseDir "Prisma_Upscaler_${currentVersion}_x64-setup.exe"
-$specificInstaller = Join-Path $nsisDir "Prisma Upscaler_${currentVersion}_x64-setup.exe"
-if (-not (Test-Path $specificInstaller)) {
-    $candidates = Get-ChildItem -Path $nsisDir -Filter "*.exe" -ErrorAction SilentlyContinue
-    if ($candidates) { $specificInstaller = $candidates[0].FullName }
-}
-if (Test-Path $specificInstaller) {
-    Copy-Item -Path $specificInstaller -Destination $installerTarget -Force
+# 1. Desktop — Instalable (Inno Setup, plantilla Biglex Modern 2.0)
+# El empaquetado oficial es Inno Setup (packaging\windows\build-installer.ps1).
+# Tauri ya no genera bundle de Windows (bundle.active = false en
+# tauri.conf.json), de modo que target\release\bundle\nsis solo puede contener
+# restos obsoletos: copiar uno de esos .exe con el nombre de la version actual
+# publicaria un instalador viejo. Se delega en el script de Inno, que ademas
+# deja el instalador del CLI (setup-cli.iss) con el mismo criterio.
+$installerTarget = Join-Path $ReleaseDir "Prisma_Upscaler_${currentVersion}-setup.exe"
+$cliInstallerTarget = Join-Path $ReleaseDir "Prisma_Upscaler_CLI_${currentVersion}-setup.exe"
+$innoBuildScript = Join-Path $ProjectRoot "packaging\windows\build-installer.ps1"
+
+if (Test-Path $innoBuildScript) {
+    & $innoBuildScript -Version $currentVersion -SkipBuild -SkipCli
+    if (-not (Test-Path $installerTarget)) {
+        throw "Inno Setup no genero el instalador de escritorio: $installerTarget"
+    }
     Write-Host "   • [1/4 Desktop Instalable] $installerTarget" -ForegroundColor Green
+}
+elseif (Test-Path $installerTarget) {
+    Write-Host "   • [1/4 Desktop Instalable] $installerTarget (sin recompilar)" -ForegroundColor Green
 }
 
 # 2. Desktop — Portable (.zip)
@@ -87,17 +117,10 @@ if (Test-Path $TargetDesktopExe) {
     Write-Host "   • [2/4 Desktop Portable] $desktopPortableZip" -ForegroundColor Green
 }
 
-# 3. CLI — Instalable (Instalador Mínimo NSIS que registra en AppData y PATH)
-$cliInstallerTarget = Join-Path $ReleaseDir "Prisma_Upscaler_CLI_${currentVersion}_x64-setup.exe"
-$makeNsis = Get-MakeNsisPath
-$cliNsiScript = Join-Path $ProjectRoot "scripts\installer\cli-installer.nsi"
-
-if ($makeNsis -and (Test-Path $cliNsiScript) -and (Test-Path $TargetCliExe)) {
-    Copy-Item $TargetCliExe (Join-Path $targetReleaseDir "upscale.exe") -Force
-    & $makeNsis /INPUTCHARSET UTF8 "/DVERSION=$currentVersion" "/DCLISOURCE=$targetReleaseDir" "/DOUTFILE=$cliInstallerTarget" $cliNsiScript
-    if (Test-Path $cliInstallerTarget) {
-        Write-Host "   • [3/4 CLI Instalable] $cliInstallerTarget" -ForegroundColor Green
-    }
+# 3. CLI — Instalable (Inno Setup: registra la carpeta del CLI en el PATH del
+# usuario y no requiere elevación). Lo genera el mismo script de Inno.
+if (Test-Path $cliInstallerTarget) {
+    Write-Host "   • [3/4 CLI Instalable] $cliInstallerTarget" -ForegroundColor Green
 }
 
 # 4. CLI — Portable (.zip con binarios y scripts)
@@ -130,6 +153,17 @@ $looseFiles = @(
 foreach ($f in $looseFiles) {
     $targetPath = Join-Path $ReleaseDir $f
     if (Test-Path $targetPath) { Remove-Item -Path $targetPath -Force -ErrorAction SilentlyContinue }
+}
+
+# Generar SHA256SUMS.txt DESPUES de terminar el empaquetado, y solo para los
+# 4 artefactos previstos para publicacion (nunca para archivos intermedios).
+$releaseFiles = @()
+foreach ($artifact in @($installerTarget, $desktopPortableZip, $cliInstallerTarget, $cliPortableZip)) {
+    if (Test-Path -LiteralPath $artifact) { $releaseFiles += (Split-Path $artifact -Leaf) }
+}
+if ($releaseFiles.Count -gt 0) {
+    $shaFile = New-Sha256ChecksumFile -Directory $ReleaseDir -Files $releaseFiles
+    Write-Host "   • [Checksums] $shaFile" -ForegroundColor Green
 }
 
 # Comprobar o agregar al PATH del usuario si se solicita

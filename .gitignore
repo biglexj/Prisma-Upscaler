@@ -23,6 +23,9 @@ dist/
 .vscode/
 .idea/
 
-release/
-bin/
+# Artefactos de build y distribución (solo la carpeta de salida de la raíz).
+# Anclar con "/" para no ignorar scripts\release\, que es código fuente del
+# flujo oficial de publicación y debe viajar con el repositorio.
+/release/
+/bin/
 

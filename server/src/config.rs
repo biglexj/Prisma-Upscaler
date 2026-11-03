@@ -3,6 +3,9 @@ use std::path::Path;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ServerConfig {
+    /// Separate wgpu index; NCNN GPU numbering is independent.
+    #[serde(default)]
+    pub spatial_gpu: Option<usize>,
     pub host: String,
     pub port: u16,
     pub api_token: String,
@@ -16,6 +19,9 @@ pub struct ServerConfig {
 impl Default for ServerConfig {
     fn default() -> Self {
         Self {
+            spatial_gpu: std::env::var("PRISMA_SPATIAL_GPU")
+                .ok()
+                .and_then(|v| v.parse().ok()),
             host: "0.0.0.0".to_string(),
             port: 8085,
             api_token: String::new(),
@@ -35,8 +41,8 @@ impl Default for ServerConfig {
 
 impl ServerConfig {
     pub fn load() -> Self {
-        let config_path = std::env::var("PRISMA_CONFIG_FILE")
-            .unwrap_or_else(|_| "config.toml".to_string());
+        let config_path =
+            std::env::var("PRISMA_CONFIG_FILE").unwrap_or_else(|_| "config.toml".to_string());
 
         if Path::new(&config_path).exists() {
             match std::fs::read_to_string(&config_path) {
@@ -46,11 +52,19 @@ impl ServerConfig {
                         return cfg;
                     }
                     Err(err) => {
-                        tracing::warn!("Error al parsear {}: {}. Usando valores por defecto.", config_path, err);
+                        tracing::warn!(
+                            "Error al parsear {}: {}. Usando valores por defecto.",
+                            config_path,
+                            err
+                        );
                     }
                 },
                 Err(err) => {
-                    tracing::warn!("Error al leer {}: {}. Usando valores por defecto.", config_path, err);
+                    tracing::warn!(
+                        "Error al leer {}: {}. Usando valores por defecto.",
+                        config_path,
+                        err
+                    );
                 }
             }
         }

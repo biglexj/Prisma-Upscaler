@@ -1,0 +1,19 @@
+[package]
+name = "prisma-upscaler-processing"
+version = "1.0.2"
+edition = "2021"
+license = "MIT"
+
+[dependencies]
+anyhow = "1"
+wgpu = { version = "24", features = ["glsl"] }
+pollster = "0.3"
+bytemuck = "1"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
+serde = { version = "1", features = ["derive"] }
+naga = { version = "24", features = ["glsl-in", "wgsl-out"] }
+tempfile = "3"
+tokio = { version = "1", features = ["process", "time", "fs", "rt"] }
+thiserror = "1"
+tracing = "0.1"
+

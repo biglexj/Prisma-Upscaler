@@ -1,4 +1,6 @@
 import React, { useState, useEffect } from "react";
+import thirdPartyNotices from "../../../THIRD_PARTY_NOTICES.md?raw";
+import { LicenseNotices } from "./LicenseNotices";
 import {
   ServerHealth,
   LocalEngineInfo,
@@ -47,6 +49,7 @@ import {
   Camera,
   SlidersHorizontal,
   Flame,
+  Trash2,
 } from "lucide-react";
 
 interface SettingsModalProps {
@@ -60,6 +63,7 @@ interface SettingsModalProps {
   onRefreshHealth: () => void;
   onCheckUpdates?: () => void;
   isCheckingUpdate?: boolean;
+  isProcessing?: boolean;
 }
 
 type TabType = "config" | "models" | "about";
@@ -75,6 +79,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onRefreshHealth,
   onCheckUpdates,
   isCheckingUpdate,
+  isProcessing = false,
 }) => {
   const [activeTab, setActiveTab] = useState<TabType>("config");
   const [tempUrl, setTempUrl] = useState(serverUrl);
@@ -91,6 +96,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [isImportingModel, setIsImportingModel] = useState(false);
   const [importNotice, setImportNotice] = useState<string | null>(null);
   const [downloadingModelId, setDownloadingModelId] = useState<string | null>(null);
+  const [pendingRemoval, setPendingRemoval] = useState<string | null>(null);
+  const [removingModelId, setRemovingModelId] = useState<string | null>(null);
+  const [modelActionError, setModelActionError] = useState<string | null>(null);
 
   useEffect(() => {
     if (isOpen) {
@@ -98,12 +106,53 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       setEngineInstallError(null);
       setEngineInstallSuccess(null);
       setImportNotice(null);
+      setPendingRemoval(null);
+      setModelActionError(null);
     }
   }, [isOpen]);
 
   if (!isOpen) return null;
 
   const isLocalMode = isLocalAddress(tempUrl);
+  const isModelBusy = isProcessing || isImportingModel || downloadingModelId !== null || removingModelId !== null || isInstallingEngine;
+  const installedModelIds = [...new Set([...(localEngineInfo?.models || []), ...(localEngineInfo?.onnx_models || [])])];
+  const otherAddedModels = installedModelIds.filter((id) =>
+    !DEFAULT_MODELS.some((model) => model.id.toLowerCase() === id.toLowerCase()) &&
+    !OPTIONAL_COMMUNITY_MODELS.some((model) => model.id.toLowerCase() === id.toLowerCase())
+  );
+
+  const handleRemoveModel = async (modelId: string) => {
+    setRemovingModelId(modelId);
+    setModelActionError(null);
+    setImportNotice(null);
+    try {
+      const updated = await invoke<LocalEngineInfo>("remove_local_model", { modelId });
+      setLocalEngineInfo(updated);
+      setImportNotice(`Modelo «${modelId}» eliminado del motor local.`);
+      setPendingRemoval(null);
+    } catch (error) {
+      setModelActionError(`No se pudo eliminar «${modelId}»: ${String(error)}`);
+      setLocalEngineInfo(await checkLocalEngine());
+    } finally {
+      onRefreshHealth();
+      setRemovingModelId(null);
+    }
+  };
+
+  const removeControl = (modelId: string) => pendingRemoval === modelId ? (
+    <div className="model-remove-confirm" role="group" aria-label={`Eliminar ${modelId}`}>
+      <span>¿Eliminar sus archivos locales?</span>
+      <button type="button" className="btn-secondary btn-sm" disabled={isModelBusy}
+        onClick={() => setPendingRemoval(null)}>Cancelar</button>
+      <button type="button" className="btn-secondary btn-sm model-remove-btn" disabled={isModelBusy}
+        onClick={() => handleRemoveModel(modelId)}>{removingModelId === modelId ? "Eliminando…" : "Confirmar eliminación"}</button>
+    </div>
+  ) : (
+    <button type="button" className="btn-secondary btn-sm model-remove-btn" disabled={isModelBusy}
+      onClick={() => setPendingRemoval(modelId)} aria-label={`Eliminar ${modelId}`}>
+      <Trash2 size={13} /> Eliminar
+    </button>
+  );
 
   const handleTestConnection = async () => {
     setIsTesting(true);
@@ -193,6 +242,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         }
         const updated = await checkLocalEngine();
         setLocalEngineInfo(updated);
+        onRefreshHealth();
         setImportNotice(`¡${importedCount} archivo(s) de modelo importado(s) exitosamente!`);
       }
     } catch (err: any) {
@@ -221,6 +271,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   };
 
   const getModelCardMeta = (id: string) => {
+    if (id === "nis" || id === "fsr1") {
+      return { category: "Escalado espacial", catColor: "#8b5cf6", icon: <Sparkles size={16} /> };
+    }
     const lower = id.toLowerCase();
     if (lower.includes("animevideov3")) {
       const scaleMatch = id.match(/x(\d+)/i);
@@ -310,7 +363,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         <div className="modal-header">
           <div className="modal-title-row">
             <Cpu size={20} className="text-primary" />
-            <h3 className="modal-title">Configuración del Motor Neuronal de IA</h3>
+            <h3 className="modal-title">Configuración de motores</h3>
           </div>
           <button className="modal-close-btn" onClick={onClose} title="Cerrar">
             <X size={18} />
@@ -334,7 +387,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           >
             <Sparkles size={15} />
             <span>Modelos</span>
-            <span className="tab-count-badge">{DEFAULT_MODELS.length}</span>
+            <span className="tab-count-badge">{DEFAULT_MODELS.length + installedModelIds.filter((id) => !DEFAULT_MODELS.some((model) => model.id.toLowerCase() === id.toLowerCase())).length}</span>
           </button>
           <button
             type="button"
@@ -378,7 +431,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     }}
                     title="Ejecutar en esta computadora con GPU local (Vulkan)"
                   >
-                    💻 Esta PC (NCNN Vulkan Local)
+                    💻 Esta PC (GPU local)
                   </button>
                   <button
                     type="button"
@@ -399,6 +452,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               {/* MODO LOCAL */}
               {isLocalMode ? (
                 <div className={`local-engine-card ${localEngineInfo?.installed ? "installed" : "missing"}`}>
+                  <p className="install-explanation">
+                    NIS y AMD FSR 1 están integrados y no requieren descargar modelos.
+                    {localEngineInfo?.spatial_devices?.length
+                      ? ` Dispositivo detectado: ${localEngineInfo.spatial_devices[0]}.`
+                      : " Su disponibilidad depende de la GPU y del controlador."}
+                  </p>
                   <div className="local-engine-card-header">
                     <div className="local-engine-title-group">
                       <Cpu size={18} className={localEngineInfo?.installed ? "text-emerald" : "text-amber"} />
@@ -407,7 +466,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         <span className="local-engine-subheading">
                           {localEngineInfo?.installed
                             ? "Listo para inferencia directa por GPU en esta PC"
-                            : "No instalado — Requiere descarga inicial (~25 MB)"}
+                            : "Opcional para modelos neuronales — descarga inicial (~25 MB)"}
                         </span>
                       </div>
                     </div>
@@ -445,7 +504,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           type="button"
                           className="btn-secondary btn-sm"
                           onClick={handleInstallEngine}
-                          disabled={isInstallingEngine}
+                          disabled={isModelBusy}
                         >
                           <RefreshCw size={12} className={isInstallingEngine ? "animate-spin" : ""} />
                           <span>{isInstallingEngine ? "Descargando..." : "Actualizar / Reinstalar"}</span>
@@ -463,7 +522,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         type="button"
                         className="btn-primary install-engine-action-btn"
                         onClick={handleInstallEngine}
-                        disabled={isInstallingEngine}
+                        disabled={isModelBusy}
                       >
                         {isInstallingEngine ? (
                           <>
@@ -624,7 +683,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         </div>
                         <div className="metric-box">
                           <span className="metric-label">Motor NCNN</span>
-                          <span className="metric-value text-emerald">Activo</span>
+                          <span className="metric-value">{healthToDisplay.engine_ready && healthToDisplay.models_ready ? "Activo" : "No disponible"}</span>
                         </div>
                         <div className="metric-box">
                           <span className="metric-label">Inferencia</span>
@@ -672,7 +731,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     type="button"
                     className="btn-secondary btn-sm import-model-btn"
                     onClick={handleImportModelFiles}
-                    disabled={isImportingModel}
+                    disabled={isModelBusy}
                     title="Importar modelos .bin/.param o .onnx directamente"
                   >
                     <UploadCloud size={14} className={isImportingModel ? "animate-spin" : ""} />
@@ -687,6 +746,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   <span>{importNotice}</span>
                 </div>
               )}
+              {modelActionError && <div className="engine-feedback-alert error" role="alert">{modelActionError}</div>}
 
               {/* Repositorios Comunitarios de Modelos (OpenModelDB & Hugging Face) */}
               <div className="community-repositories-card">
@@ -742,7 +802,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <div className="models-catalog-section">
                 <div className="models-section-title-row">
                   <FileCode size={15} className="text-primary" />
-                  <h4>Modelos Oficiales Base ({DEFAULT_MODELS.length})</h4>
+                  <h4>Motores y modelos base ({DEFAULT_MODELS.length})</h4>
                 </div>
 
                 <div className="models-catalog-grid">
@@ -777,7 +837,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         <p className="model-catalog-desc">{model.description}</p>
                         <div className="model-catalog-footer">
                           <span className="model-catalog-arch-tag">
-                            ⚡ {isInstalled ? "Listo (NCNN Vulkan)" : "Disponible"} · 2x, 3x, 4x
+                            {model.engine ? "Motor espacial integrado" : isInstalled ? "Instalado · NCNN Vulkan" : "No instalado"} · {model.scales.map((scale) => `${scale}x`).join(", ")}
                           </span>
                         </div>
                       </div>
@@ -798,7 +858,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
                 <div className="models-catalog-grid">
                   {OPTIONAL_COMMUNITY_MODELS.map((opt) => {
-                    const isInstalled = (localEngineInfo?.models || []).some(
+                    const isInstalled = installedModelIds.some(
                       (m) => m.toLowerCase() === opt.id.toLowerCase()
                     );
                     const isDownloading = downloadingModelId === opt.id;
@@ -868,16 +928,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           </a>
 
                           {isInstalled ? (
-                            <span className="installed-chip">
+                            <div className="model-installed-actions"><span className="installed-chip">
                               <CheckCircle2 size={13} className="text-emerald" />
                               <span>Instalado</span>
-                            </span>
+                            </span>{removeControl(opt.id)}</div>
                           ) : (
                             <button
                               type="button"
                               className="btn-primary btn-sm download-opt-btn"
                               onClick={() => handleDownloadOptionalModel(opt.id)}
-                              disabled={isDownloading || !localEngineInfo?.installed}
+                              disabled={isModelBusy || !localEngineInfo?.installed}
                               title={
                                 !localEngineInfo?.installed
                                   ? "Instala el motor local primero"
@@ -894,6 +954,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   })}
                 </div>
               </div>
+              {otherAddedModels.length > 0 && (
+                <div className="models-catalog-section">
+                  <div className="models-section-title-row"><Layers size={15} /><h4>Otros modelos añadidos ({otherAddedModels.length})</h4></div>
+                  <div className="models-catalog-grid">
+                    {otherAddedModels.map((id) => (
+                      <div key={id} className="model-catalog-card">
+                        <h5 className="model-catalog-name">{id}</h5>
+                        <div className="model-catalog-footer">{removeControl(id)}</div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
@@ -914,16 +987,21 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <div className="about-main-text">
                   <h3 className="about-hero-name">Prisma Upscaler Desktop</h3>
                   <p className="about-hero-tagline">
-                    Super-resolución neuronal para arte digital, anime y fotografía con aceleración nativa por GPU.
+                    Escalado espacial y neuronal para arte digital, anime y fotografía con aceleración por GPU.
                   </p>
                   <div className="about-badges-row">
                     <span className="about-badge version">v{APP_VERSION}</span>
                     <span className="about-badge platform">Windows 64-bit</span>
-                    <span className="about-badge license">MIT License</span>
+                    <span className="about-badge license">Licencia MIT</span>
                     <span className="about-badge author">biglexj © 2026</span>
                   </div>
                 </div>
               </div>
+
+              <details className="about-license-details">
+                <summary>Licencias y componentes de terceros</summary>
+                <LicenseNotices text={thirdPartyNotices} />
+              </details>
 
               {/* Botón de Comprobación de Actualizaciones */}
               {onCheckUpdates && (

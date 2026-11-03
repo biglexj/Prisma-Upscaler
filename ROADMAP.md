@@ -39,6 +39,14 @@ Plan de trabajo, objetivos de producto y hoja de ruta estratégica de Prisma Ups
 
 ## 🟢 Completado
  
+- [x] **v1.0.2** — 2026-11-03
+  - Motores espaciales oficiales NVIDIA Image Scaling (NIS 1.0.3) y AMD FidelityFX FSR 1 (EASU + RCAS) con escalas 1x a 4x y nitidez ajustable, sin depender de modelos NCNN.
+  - Modo local autónomo del CLI (`--local`, `--engine`, `--sharpness`, `--devices`, `--gpu`, `--licenses`).
+  - Biblioteca compartida `processing/` que unifica GUI, CLI y servidor Axum, con límites anti-OOM de 16384×16384 px y 32 megapíxeles.
+  - Endpoint `/api/v1/engines` en el servidor y catálogo de motores en tiempo real en la GUI.
+  - Integración opcional con Visual Enhancer externo en Windows (DLSS Neural Rendering y RTX Video Super Resolution), sin redistribuir componentes de terceros.
+  - Instalador oficial de Windows migrado de NSIS a Inno Setup (plantilla Biglex Modern 2.0), con los 4 artefactos oficiales y `SHA256SUMS.txt` en `release/`.
+  - Atribuciones y licencias de terceros centralizadas en `THIRD_PARTY_NOTICES.md`.
 - [x] **v1.0.1** — 2026-09-17
   - Activación universal de factores de escala 2x y 3x con inferencia nativa y remuestreo Lanczos3.
   - Ordenamiento canónico y nomenclatura explícita de los 5 modelos principales (`RealESRGAN Anime 4x (Arte Digital)`, `RealESRGAN Photo 4x (Fotografía Real)`, `UltraSharp 4x`, `Remacri 4x`, `UltraMix Balanced 4x`).

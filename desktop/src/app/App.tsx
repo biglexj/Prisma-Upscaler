@@ -18,6 +18,8 @@ import {
   checkLocalEngine,
   DEFAULT_MODELS,
   syncModelsWithLocalEngine,
+  DLSS_NR_MODEL,
+  RTX_VIDEO_MODEL,
   upscaleFile,
 } from "../services/api";
 import { checkForUpdates } from "../services/updater";
@@ -39,7 +41,14 @@ export const App: React.FC = () => {
   const [serverHealth, setServerHealth] = useState<ServerHealth | null>(null);
   const [models, setModels] = useState<AIModel[]>(DEFAULT_MODELS);
   const [selectedModel, setSelectedModel] = useState<string>("realesrgan-x4plus-anime");
-  const [scale, setScale] = useState<2 | 3 | 4>(4);
+  const [scale, setScale] = useState<1 | 2 | 3 | 4>(4);
+
+  useEffect(() => {
+    const model = models.find((m) => m.id === selectedModel);
+    if (model && !model.scales.includes(scale)) {
+      setScale(model.scales[0] as 1 | 2 | 3 | 4);
+    }
+  }, [models, selectedModel, scale]);
 
   // Estados de auto-actualización (Ecosistema Core)
   const [availableUpdate, setAvailableUpdate] = useState<UpdateRelease | null>(null);
@@ -71,6 +80,7 @@ export const App: React.FC = () => {
   // Guard de debounce y deduplicación contra eventos concurrentes de drop
   const lastDropTimeRef = useRef<number>(0);
   const lastDroppedSigRef = useRef<string>("");
+  const previewRequestRef = useRef(0);
 
   // Cálculo automático de dimensiones de la imagen cargada
   useEffect(() => {
@@ -82,7 +92,14 @@ export const App: React.FC = () => {
     img.onload = () => {
       setImageDimensions({ width: img.naturalWidth, height: img.naturalHeight });
     };
+    img.onerror = () => {
+      setImageDimensions(null);
+      setOriginalDataUrl(null);
+      setSelectedFilePath(null);
+      setErrorMessage("El visor no pudo mostrar esta imagen. Prueba una copia convertida a PNG.");
+    };
     img.src = originalDataUrl;
+    return () => { img.onload = null; img.onerror = null; };
   }, [originalDataUrl]);
 
   // Directorio de salida personalizado
@@ -98,8 +115,17 @@ export const App: React.FC = () => {
     const health = await checkServerHealth(urlToTest || serverUrl);
     setServerHealth(health);
     try {
-      const local = await checkLocalEngine();
-      setModels((prev) => syncModelsWithLocalEngine(prev, local));
+      const local = health.is_local_engine ? await checkLocalEngine() : null;
+      const nextModels = [...syncModelsWithLocalEngine(DEFAULT_MODELS, health.is_local_engine && local?.installed ? local : null)];
+      // Estas rutas dependen de un runtime externo; no forman parte del catálogo base.
+      for (const model of [RTX_VIDEO_MODEL, DLSS_NR_MODEL]) {
+        if (health.engines?.some((engine) => engine.id === model.id && engine.available)) {
+          nextModels.push(model);
+        }
+      }
+      if (nextModels.length === 0) return;
+      setModels(nextModels);
+      setSelectedModel((current) => nextModels.some((m) => m.id === current) ? current : nextModels[0].id);
     } catch {
       // Entorno no Tauri o inicialización silenciosa
     }
@@ -182,14 +208,23 @@ export const App: React.FC = () => {
 
   // 4. Cargar archivo para vista previa individual
   const loadFileForPreview = useCallback(async (filePath: string) => {
-    setSelectedFilePath(filePath);
+    const requestId = ++previewRequestRef.current;
+    setOriginalDataUrl(null);
+    setImageDimensions(null);
+    setErrorMessage(null);
+    setSelectedFilePath(null);
     setUpscaledResult(null);
     setUpscaledDataUrl(null);
     try {
       const dataUrl: string = await invoke("read_image_data_url", { filePath });
+      if (requestId !== previewRequestRef.current) return;
+      setSelectedFilePath(filePath);
       setOriginalDataUrl(dataUrl);
     } catch (err) {
+      if (requestId !== previewRequestRef.current) return;
       console.error("Error cargando vista previa de imagen:", err);
+      setSelectedFilePath(null);
+      setErrorMessage(`No se pudo abrir la imagen: ${String(err)}`);
     }
   }, []);
 
@@ -216,7 +251,7 @@ export const App: React.FC = () => {
         filters: [
           {
             name: "Imágenes",
-            extensions: ["png", "jpg", "jpeg", "webp"],
+            extensions: ["png", "jpg", "jpeg", "webp", "heic", "heif", "avif"],
           },
         ],
       });
@@ -390,7 +425,7 @@ export const App: React.FC = () => {
       lastDropTimeRef.current = now;
       lastDroppedSigRef.current = sig;
 
-      const imageExtensions = [".png", ".jpg", ".jpeg", ".webp", ".bmp"];
+      const imageExtensions = [".png", ".jpg", ".jpeg", ".webp", ".bmp", ".heic", ".heif", ".avif"];
       const isImage = (p: string) =>
         imageExtensions.some((ext) => p.toLowerCase().endsWith(ext));
 
@@ -483,7 +518,7 @@ export const App: React.FC = () => {
       const first = fileList[0];
       if (
         first.type.startsWith("image/") ||
-        /\.(png|jpe?g|webp|bmp)$/i.test(first.name)
+        /\.(png|jpe?g|webp|bmp|hei[cf]|avif)$/i.test(first.name)
       ) {
         const reader = new FileReader();
         reader.onload = async () => {
@@ -550,7 +585,7 @@ export const App: React.FC = () => {
         const first = files[0];
         if (
           first.type.startsWith("image/") ||
-          /\.(png|jpe?g|webp|bmp)$/i.test(first.name)
+          /\.(png|jpe?g|webp|bmp|hei[cf]|avif)$/i.test(first.name)
         ) {
           const reader = new FileReader();
           reader.onload = async () => {
@@ -795,6 +830,7 @@ export const App: React.FC = () => {
               dimensions={imageDimensions}
               onCopy={handleCopyActiveImage}
               onReset={() => {
+                previewRequestRef.current += 1;
                 setSelectedFilePath(null);
                 setOriginalDataUrl(null);
                 setUpscaledDataUrl(null);
@@ -814,6 +850,7 @@ export const App: React.FC = () => {
       </div>
 
       <SettingsModal
+        isProcessing={isProcessing}
         isOpen={isSettingsOpen}
         onClose={() => setIsSettingsOpen(false)}
         serverUrl={serverUrl}

@@ -49,7 +49,7 @@ export const Header: React.FC<HeaderProps> = ({
               )}
             </span>
           </div>
-          <span className="brand-sub">Super-resolución neuronal con IA</span>
+          <span className="brand-sub">Escalado espacial y neuronal</span>
         </div>
       </div>
 

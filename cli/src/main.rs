@@ -2,6 +2,7 @@ use anyhow::{bail, Context, Result};
 use clap::Parser;
 use colored::*;
 use indicatif::{ProgressBar, ProgressStyle};
+use prisma_upscaler_processing::Engine;
 use reqwest::multipart::{Form, Part};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -10,10 +11,40 @@ use std::time::{Duration, Instant};
 #[command(
     name = "prisma-upscaler-cli",
     author = "biglexj",
-    version = "0.2.0",
-    about = "🚀 Cliente CLI de Prisma para escalado remoto e inferencia por lotes con IA en GPU Nvidia"
+    version,
+    about = "Prisma Upscaler: procesamiento local o remoto en NVIDIA, AMD e Intel"
 )]
 struct Args {
+    /// Mostrar licencias de los shaders integrados
+    #[arg(long)]
+    licenses: bool,
+    /// Ejecutar en esta máquina, sin servidor HTTP
+    #[arg(long)]
+    local: bool,
+
+    /// Motor: ncnn, nis, fsr1, dlss-nr o rtx-video (últimos dos externos Windows)
+    #[arg(long, default_value = "ncnn")]
+    engine: Engine,
+
+    /// Nitidez de NIS/FSR1 entre 0 y 1
+    #[arg(long, default_value_t = 0.5)]
+    sharpness: f32,
+
+    /// Listar dispositivos locales Vulkan/DirectX12
+    #[arg(long)]
+    devices: bool,
+
+    /// Índice local del dispositivo; usar --devices para ver índices
+    #[arg(long)]
+    gpu: Option<usize>,
+
+    /// Binario NCNN para --local --engine ncnn
+    #[arg(long, env = "PRISMA_UPSCALER_BIN")]
+    binary: Option<PathBuf>,
+
+    /// Directorio de modelos NCNN para ejecución local
+    #[arg(long, env = "PRISMA_MODELS_DIR")]
+    models_dir: Option<PathBuf>,
     /// Ruta de la imagen o carpeta para aumento por lotes (Batch Upscale)
     #[arg(value_name = "ENTRADA")]
     input: Option<PathBuf>,
@@ -22,7 +53,7 @@ struct Args {
     #[arg(short, long)]
     output: Option<PathBuf>,
 
-    /// Factor de escala deseado (2, 3 o 4)
+    /// Factor de escala (1 a 4; NCNN admite 2 a 4 y DLSS NR solo 1)
     #[arg(short, long, default_value_t = 4)]
     scale: u32,
 
@@ -51,6 +82,40 @@ struct Args {
 #[tokio::main]
 async fn main() -> Result<()> {
     let args = Args::parse();
+    if args.licenses {
+        println!("{}", prisma_upscaler_processing::THIRD_PARTY_NOTICES);
+        return Ok(());
+    }
+    if args.devices {
+        for (index, name) in prisma_upscaler_processing::spatial::adapters()
+            .iter()
+            .enumerate()
+        {
+            println!("{index}: {name}");
+        }
+        return Ok(());
+    }
+    prisma_upscaler_processing::validate(args.scale, args.sharpness)?;
+    if !args.local && args.gpu.is_some() {
+        bail!("--gpu selecciona un dispositivo local. En el servidor configura PRISMA_SPATIAL_GPU o PRISMA_GPU_ID.");
+    }
+    if args.engine == Engine::Ncnn && args.scale == 1 && !args.info {
+        bail!("NCNN admite escalas 2, 3 y 4");
+    }
+    if args.info && args.local {
+        println!("Motores integrados: NIS, AMD FSR1 (EASU + RCAS). NCNN requiere binario/modelos.");
+        println!(
+            "Visual Enhancer externo configurado: {}",
+            prisma_upscaler_processing::visual_enhancer_available()
+        );
+        for (index, name) in prisma_upscaler_processing::spatial::adapters()
+            .iter()
+            .enumerate()
+        {
+            println!("{index}: {name}");
+        }
+        return Ok(());
+    }
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(600))
         .build()?;
@@ -59,7 +124,10 @@ async fn main() -> Result<()> {
 
     // 1. Modo informativo / health check
     if args.info {
-        println!("{}", "🔍 Consultando estado del servidor remoto...".cyan().bold());
+        println!(
+            "{}",
+            "🔍 Consultando estado del servidor remoto...".cyan().bold()
+        );
         return check_server_info(&client, server_url).await;
     }
 
@@ -67,9 +135,20 @@ async fn main() -> Result<()> {
     let input_path = match &args.input {
         Some(path) => path,
         None => {
-            println!("{}", "Error: Debes especificar una imagen o carpeta de entrada, o usar --info".red().bold());
-            println!("Ejemplo individual: {} foto.png -s 4 -m digital-art", "upscale".yellow());
-            println!("Ejemplo por lotes : {} .\\MisFotos\\ -s 4 -m digital-art", "upscale".yellow());
+            println!(
+                "{}",
+                "Error: Debes especificar una imagen o carpeta de entrada, o usar --info"
+                    .red()
+                    .bold()
+            );
+            println!(
+                "Ejemplo individual: {} foto.png -s 4 -m digital-art",
+                "upscale".yellow()
+            );
+            println!(
+                "Ejemplo por lotes : {} .\\MisFotos\\ -s 4 -m digital-art",
+                "upscale".yellow()
+            );
             std::process::exit(1);
         }
     };
@@ -82,7 +161,14 @@ async fn main() -> Result<()> {
     if input_path.is_dir() {
         process_batch(&client, server_url, input_path, &args).await
     } else {
-        process_single_image(&client, server_url, input_path, args.output.as_deref(), &args).await
+        process_single_image(
+            &client,
+            server_url,
+            input_path,
+            args.output.as_deref(),
+            &args,
+        )
+        .await
     }
 }
 
@@ -96,25 +182,59 @@ async fn process_single_image(
     let output_path = match output_override {
         Some(out) => {
             if out.is_dir() {
-                let stem = input_path.file_stem().and_then(|s| s.to_str()).unwrap_or("output");
-                let ext = input_path.extension().and_then(|e| e.to_str()).unwrap_or("png");
-                out.join(format!("{}_upscaled_{}x.{}", stem, args.scale, ext))
+                let stem = input_path
+                    .file_stem()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or("output");
+                out.join(format!("{}_upscaled_{}x.png", stem, args.scale))
             } else {
                 out.to_path_buf()
             }
         }
         None => generate_default_output_name(input_path, args.scale),
     };
+    validate_destination(input_path, &output_path)?;
 
-    println!("{}", "==================================================".dimmed());
-    println!("  {} {}", "✨ PRISMA UPSCALER CLI".bold().cyan(), "v0.2.0".dimmed());
-    println!("{}", "==================================================".dimmed());
-    println!("  {} : {}", "Entrada".bold(), input_path.display().to_string().yellow());
-    println!("  {}  : {}", "Salida".bold(), output_path.display().to_string().green());
-    println!("  {}  : {}x", "Escala".bold(), args.scale.to_string().magenta());
+    println!(
+        "{}",
+        "==================================================".dimmed()
+    );
+    println!(
+        "  {} {}",
+        "✨ PRISMA UPSCALER CLI".bold().cyan(),
+        concat!("v", env!("CARGO_PKG_VERSION")).dimmed()
+    );
+    println!(
+        "{}",
+        "==================================================".dimmed()
+    );
+    println!(
+        "  {} : {}",
+        "Entrada".bold(),
+        input_path.display().to_string().yellow()
+    );
+    println!(
+        "  {}  : {}",
+        "Salida".bold(),
+        output_path.display().to_string().green()
+    );
+    println!(
+        "  {}  : {}x",
+        "Escala".bold(),
+        args.scale.to_string().magenta()
+    );
     println!("  {}  : {}", "Modelo".bold(), args.model.cyan());
+    println!(
+        "  Motor: {} | Nitidez: {} | Local: {}",
+        args.engine.id(),
+        args.sharpness,
+        args.local
+    );
     println!("  {} : {}", "Servidor".bold(), server_url.blue());
-    println!("{}", "--------------------------------------------------".dimmed());
+    println!(
+        "{}",
+        "--------------------------------------------------".dimmed()
+    );
 
     let spinner = ProgressBar::new_spinner();
     spinner.set_style(
@@ -123,18 +243,24 @@ async fn process_single_image(
             .template("{spinner:.green} {msg}")?,
     );
     spinner.enable_steady_tick(Duration::from_millis(80));
-    spinner.set_message("Cargando imagen e iniciando inferencia en GPU Nvidia...");
+    spinner.set_message("Procesando imagen...");
 
     let start_time = Instant::now();
-    upload_and_upscale_image(client, server_url, input_path, &output_path, args.scale, &args.model, args.token.as_deref()).await?;
+    upload_and_upscale_image(client, server_url, input_path, &output_path, args).await?;
     let elapsed = start_time.elapsed();
 
     spinner.finish_and_clear();
 
-    println!("{}", "🎉 ¡Escalado completado con éxito al 10,000 millones por ciento!".green().bold());
+    println!("{}", "Escalado completado.".green().bold());
     println!("  ⏱️  Tiempo total : {:.2} segundos", elapsed.as_secs_f64());
-    println!("  📁 Guardado en   : {}", output_path.display().to_string().bold());
-    println!("{}", "==================================================".dimmed());
+    println!(
+        "  📁 Guardado en   : {}",
+        output_path.display().to_string().bold()
+    );
+    println!(
+        "{}",
+        "==================================================".dimmed()
+    );
 
     Ok(())
 }
@@ -146,7 +272,7 @@ async fn process_batch(
     args: &Args,
 ) -> Result<()> {
     // Buscar archivos de imagen compatibles
-    let valid_extensions = ["png", "jpg", "jpeg", "webp"];
+    let valid_extensions = ["png", "jpg", "jpeg", "webp", "heic", "heif", "avif"];
     let mut image_files: Vec<PathBuf> = Vec::new();
 
     for entry in std::fs::read_dir(input_dir)? {
@@ -166,7 +292,10 @@ async fn process_batch(
     }
 
     if image_files.is_empty() {
-        bail!("No se encontraron imágenes (.png, .jpg, .webp) en el directorio: {}", input_dir.display());
+        bail!(
+            "No se encontraron imágenes (.png, .jpg, .webp) en el directorio: {}",
+            input_dir.display()
+        );
     }
 
     // Carpeta de salida para el lote
@@ -179,45 +308,108 @@ async fn process_batch(
         std::fs::create_dir_all(&output_dir)?;
     }
 
-    println!("{}", "==================================================".dimmed());
-    println!("  {} {}", "📦 PRISMA UPSCALER - AUMENTO POR LOTES".bold().cyan(), "v0.2.0".dimmed());
-    println!("{}", "==================================================".dimmed());
-    println!("  {} : {}", "Carpeta Origen".bold(), input_dir.display().to_string().yellow());
-    println!("  {} : {}", "Carpeta Salida".bold(), output_dir.display().to_string().green());
-    println!("  {} : {} imágenes", "Total Lote".bold(), image_files.len().to_string().cyan().bold());
-    println!("  {} : {}x | {}", "Configuración".bold(), args.scale, args.model);
+    println!(
+        "{}",
+        "==================================================".dimmed()
+    );
+    println!(
+        "  {} {}",
+        "📦 PRISMA UPSCALER - AUMENTO POR LOTES".bold().cyan(),
+        concat!("v", env!("CARGO_PKG_VERSION")).dimmed()
+    );
+    println!(
+        "{}",
+        "==================================================".dimmed()
+    );
+    println!(
+        "  {} : {}",
+        "Carpeta Origen".bold(),
+        input_dir.display().to_string().yellow()
+    );
+    println!(
+        "  {} : {}",
+        "Carpeta Salida".bold(),
+        output_dir.display().to_string().green()
+    );
+    println!(
+        "  {} : {} imágenes",
+        "Total Lote".bold(),
+        image_files.len().to_string().cyan().bold()
+    );
+    println!(
+        "  {} : {}x | {}",
+        "Configuración".bold(),
+        args.scale,
+        args.model
+    );
     println!("  {} : {}", "Servidor".bold(), server_url.blue());
-    println!("{}", "--------------------------------------------------".dimmed());
+    println!(
+        "{}",
+        "--------------------------------------------------".dimmed()
+    );
 
     let batch_start = Instant::now();
     let total = image_files.len();
+    let mut failed = 0;
 
     for (index, file_path) in image_files.iter().enumerate() {
         let current_num = index + 1;
-        let file_name = file_path.file_name().and_then(|n| n.to_str()).unwrap_or("image");
-        let dest_file = output_dir.join(file_name);
+        let file_name = file_path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("image");
+        let stem = file_path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("image");
+        let dest_file = output_dir.join(format!("{stem}_upscaled_{}x.png", args.scale));
 
-        print!("[{}/{}] Escalando: {} ... ", current_num, total, file_name.yellow());
+        print!(
+            "[{}/{}] Escalando: {} ... ",
+            current_num,
+            total,
+            file_name.yellow()
+        );
 
         let start_item = Instant::now();
-        match upload_and_upscale_image(client, server_url, file_path, &dest_file, args.scale, &args.model, args.token.as_deref()).await {
+        match upload_and_upscale_image(client, server_url, file_path, &dest_file, args).await {
             Ok(_) => {
                 let duration = start_item.elapsed().as_secs_f64();
                 println!("{} ({:.1}s)", "✓ LISTO".green().bold(), duration);
             }
             Err(e) => {
+                failed += 1;
                 println!("{} ({})", "✗ ERROR".red().bold(), e);
             }
         }
     }
 
     let total_elapsed = batch_start.elapsed();
-    println!("{}", "==================================================".dimmed());
-    println!("🎉 ¡Proceso por lotes finalizado al 10,000 millones por ciento!");
-    println!("  ⏱️  Tiempo total : {:.2} segundos", total_elapsed.as_secs_f64());
-    println!("  📁 Resultados en : {}", output_dir.display().to_string().bold());
-    println!("{}", "==================================================".dimmed());
+    println!(
+        "{}",
+        "==================================================".dimmed()
+    );
+    println!(
+        "Lote finalizado: {} correctas, {} fallidas.",
+        total - failed,
+        failed
+    );
+    println!(
+        "  ⏱️  Tiempo total : {:.2} segundos",
+        total_elapsed.as_secs_f64()
+    );
+    println!(
+        "  📁 Resultados en : {}",
+        output_dir.display().to_string().bold()
+    );
+    println!(
+        "{}",
+        "==================================================".dimmed()
+    );
 
+    if failed > 0 {
+        bail!("{failed} imágenes fallaron");
+    }
     Ok(())
 }
 
@@ -226,10 +418,56 @@ async fn upload_and_upscale_image(
     server_url: &str,
     input_path: &Path,
     output_path: &Path,
-    scale: u32,
-    model: &str,
-    token: Option<&str>,
+    args: &Args,
 ) -> Result<()> {
+    validate_destination(input_path, output_path)?;
+    if let Some(parent) = output_path.parent().filter(|p| !p.as_os_str().is_empty()) {
+        tokio::fs::create_dir_all(parent).await?;
+    }
+    if args.local {
+        let parent = output_path
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or(Path::new("."));
+        let work = tempfile::tempdir_in(parent)?;
+        let result = work.path().join("output.png");
+        if args.engine == Engine::Ncnn {
+            let binary = args
+                .binary
+                .as_ref()
+                .context("NCNN local requiere --binary o PRISMA_UPSCALER_BIN")?;
+            let models = args
+                .models_dir
+                .as_ref()
+                .context("NCNN local requiere --models-dir o PRISMA_MODELS_DIR")?;
+            let upscaler = prisma_upscaler_processing::ncnn::Upscaler::new(
+                std::fs::canonicalize(binary)?,
+                std::fs::canonicalize(models)?,
+                args.gpu.unwrap_or(0) as i32,
+                600,
+            );
+            upscaler
+                .upscale(
+                    &std::fs::canonicalize(input_path)?,
+                    &result,
+                    args.scale,
+                    &args.model,
+                )
+                .await?;
+        } else {
+            let input = input_path.to_owned();
+            let output = result.clone();
+            let (engine, scale, sharpness, gpu) =
+                (args.engine, args.scale, args.sharpness, args.gpu);
+            let adapter = tokio::task::spawn_blocking(move || {
+                prisma_upscaler_processing::process(&input, &output, engine, scale, sharpness, gpu)
+            })
+            .await??;
+            println!("Dispositivo: {adapter}");
+        }
+        write_new(output_path, &tokio::fs::read(result).await?).await?;
+        return Ok(());
+    }
     let file_bytes = tokio::fs::read(input_path)
         .await
         .with_context(|| format!("No se pudo leer {}", input_path.display()))?;
@@ -246,13 +484,15 @@ async fn upload_and_upscale_image(
 
     let form = Form::new()
         .part("image", part)
-        .text("scale", scale.to_string())
-        .text("model", model.to_string());
+        .text("scale", args.scale.to_string())
+        .text("model", args.model.clone())
+        .text("engine", args.engine.id())
+        .text("sharpness", args.sharpness.to_string());
 
     let upscale_endpoint = format!("{}/api/v1/upscale", server_url);
     let mut req = client.post(&upscale_endpoint).multipart(form);
 
-    if let Some(t) = token {
+    if let Some(t) = args.token.as_deref() {
         req = req.header("X-Prisma-Token", t);
     }
 
@@ -265,7 +505,10 @@ async fn upload_and_upscale_image(
 
     let status = response.status();
     if !status.is_success() {
-        let err_body = response.text().await.unwrap_or_else(|_| "Sin respuesta".into());
+        let err_body = response
+            .text()
+            .await
+            .unwrap_or_else(|_| "Sin respuesta".into());
         bail!("El servidor retornó un error [{}]: {}", status, err_body);
     }
 
@@ -277,9 +520,7 @@ async fn upload_and_upscale_image(
         }
     }
 
-    tokio::fs::write(output_path, &result_bytes)
-        .await
-        .with_context(|| format!("No se pudo guardar la imagen en {}", output_path.display()))?;
+    write_new(output_path, &result_bytes).await?;
 
     Ok(())
 }
@@ -290,12 +531,34 @@ fn generate_default_output_name(input: &Path, scale: u32) -> PathBuf {
         .file_stem()
         .and_then(|s| s.to_str())
         .unwrap_or("output");
-    let ext = input
-        .extension()
-        .and_then(|e| e.to_str())
-        .unwrap_or("png");
+    parent.join(format!("{}_upscaled_{}x.png", stem, scale))
+}
 
-    parent.join(format!("{}_upscaled_{}x.{}", stem, scale, ext))
+fn validate_destination(input: &Path, output: &Path) -> Result<()> {
+    if input == output || output.exists() {
+        bail!(
+            "La salida ya existe o coincide con la entrada: {}",
+            output.display()
+        );
+    }
+    if !output
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("png"))
+    {
+        bail!("La salida debe tener extensión .png");
+    }
+    Ok(())
+}
+async fn write_new(output: &Path, bytes: &[u8]) -> Result<()> {
+    use tokio::io::AsyncWriteExt;
+    let mut file = tokio::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(output)
+        .await?;
+    file.write_all(bytes).await?;
+    file.flush().await?;
+    Ok(())
 }
 
 async fn check_server_info(client: &reqwest::Client, base_url: &str) -> Result<()> {
@@ -305,12 +568,33 @@ async fn check_server_info(client: &reqwest::Client, base_url: &str) -> Result<(
     let res = client.get(&health_url).send().await?;
     let health_json: serde_json::Value = res.json().await?;
 
-    println!("\n  {} : {}", "Estado del Servidor".bold(), format!("{:?}", health_json["status"]).green());
+    println!(
+        "\n  {} : {}",
+        "Estado del Servidor".bold(),
+        format!("{:?}", health_json["status"]).green()
+    );
     println!("  {}      : {}", "Versión".bold(), health_json["version"]);
-    println!("  {}       : GPU {}", "Hardware".bold(), health_json["gpu_id"]);
-    println!("  {}   : {}", "Tareas activas".bold(), health_json["active_jobs"]);
-    println!("  {}     : {}", "Motor listo".bold(), health_json["engine_ready"]);
-    println!("  {}   : {}", "Modelos listos".bold(), health_json["models_ready"]);
+    println!(
+        "  {}       : GPU {}",
+        "Hardware".bold(),
+        health_json["gpu_id"]
+    );
+    println!(
+        "  {}   : {}",
+        "Tareas activas".bold(),
+        health_json["active_jobs"]
+    );
+    println!(
+        "  {}     : {}",
+        "Motor listo".bold(),
+        health_json["engine_ready"]
+    );
+    println!(
+        "  {}   : {}",
+        "Modelos listos".bold(),
+        health_json["models_ready"]
+    );
+    println!("  Motores: {}", health_json["engines"]);
 
     if let Ok(models_res) = client.get(&models_url).send().await {
         if let Ok(models_json) = models_res.json::<serde_json::Value>().await {
@@ -320,7 +604,12 @@ async fn check_server_info(client: &reqwest::Client, base_url: &str) -> Result<(
                     let id = m["id"].as_str().unwrap_or("");
                     let name = m["name"].as_str().unwrap_or("");
                     let desc = m["description"].as_str().unwrap_or("");
-                    println!("    • {} ({}) - {}", id.yellow(), name.bold(), desc.dimmed());
+                    println!(
+                        "    • {} ({}) - {}",
+                        id.yellow(),
+                        name.bold(),
+                        desc.dimmed()
+                    );
                 }
             }
         }

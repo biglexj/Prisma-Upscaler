@@ -1,12 +1,14 @@
 [package]
 name = "prisma-upscaler-server"
-version = "1.0.1"
+version = "1.0.2"
 edition = "2021"
 authors = ["biglexj"]
 license = "MIT"
 description = "Microservicio Axum en Rust para inferencia y escalado remoto con NCNN Vulkan"
 
 [dependencies]
+anyhow = "1"
+prisma-upscaler-processing = { path = "../processing" }
 axum = { version = "0.7", features = ["multipart"] }
 tokio = { version = "1.38", features = ["full"] }
 tower = { version = "0.4", features = ["util"] }

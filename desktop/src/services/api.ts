@@ -11,6 +11,8 @@ import { AIModel, ServerHealth, LocalEngineInfo, OptionalCommunityModel, APP_VER
  * Todos con soporte de escalas 2x, 3x y 4x mediante inferencia nativa y remuestreo Lanczos3.
  */
 export const DEFAULT_MODELS: AIModel[] = [
+  { id: "nis", engine: "nis", name: "NVIDIA Image Scaling", description: "Escalado espacial y enfoque. Compatible con NVIDIA, AMD e Intel; no utiliza IA.", scales: [1,2,3,4], category: "general", arch: "NIS · GPU" },
+  { id: "fsr1", engine: "fsr1", name: "AMD FidelityFX FSR 1", description: "Escalado de bordes EASU y enfoque RCAS de AMD. Compatible con NVIDIA, AMD e Intel; no utiliza IA.", scales: [1,2,3,4], category: "general", arch: "FSR 1 · GPU" },
   {
     id: "realesrgan-x4plus-anime",
     name: "RealESRGAN Anime 4x (Arte Digital)",
@@ -51,7 +53,11 @@ export const DEFAULT_MODELS: AIModel[] = [
     category: "photo",
     arch: "RRDBNet",
   },
+
 ];
+
+export const DLSS_NR_MODEL: AIModel = { id: "dlss-nr", engine: "dlss-nr", name: "DLSS Neural Rendering (experimental)", description: "Requiere Visual Enhancer externo en Windows y una RTX compatible. La inicialización del runtime determina la disponibilidad real.", scales: [1], category: "general", arch: "Visual Enhancer externo" };
+export const RTX_VIDEO_MODEL: AIModel = { id: "rtx-video", engine: "rtx-video", name: "RTX Video Super Resolution", description: "Escalado con IA mediante Visual Enhancer externo en Windows y NVIDIA RTX. Requiere validar su runtime.", scales: [1,2,3,4], category: "general", arch: "Visual Enhancer externo" };
 
 /**
  * Catálogo de modelos opcionales recomendados de la comunidad.
@@ -232,7 +238,7 @@ export async function checkServerHealth(serverUrl: string): Promise<ServerHealth
     // Si la dirección es local (localhost), verificamos el motor nativo de la PC
     if (isLocalAddress(cleanUrl)) {
       const local = await checkLocalEngine();
-      if (local.installed) {
+      if (local.installed || (local.spatial_devices?.length ?? 0) > 0) {
         return {
           status: "ready",
           service: "prisma-upscaler-local",
@@ -240,8 +246,14 @@ export async function checkServerHealth(serverUrl: string): Promise<ServerHealth
           gpu_id: 0,
           active_jobs: 0,
           max_concurrency: 1,
-          engine_ready: true,
-          models_ready: true,
+          engine_ready: local.installed,
+          models_ready: local.installed,
+          engines: [
+            { id: "nis", available: (local.spatial_devices?.length ?? 0) > 0, scales: [1,2,3,4] },
+            { id: "fsr1", available: (local.spatial_devices?.length ?? 0) > 0, scales: [1,2,3,4] },
+            { id: "dlss-nr", available: !!local.visual_enhancer_configured, scales: [1] },
+            { id: "rtx-video", available: !!local.visual_enhancer_configured, scales: [1,2,3,4] },
+          ],
           is_local_engine: true,
         };
       }
@@ -285,7 +297,7 @@ export async function upscaleFile(
   // Si estamos en modo "Esta PC" y el motor local está instalado, ejecutamos directamente en nativo
   if (isLocalAddress(cleanUrl)) {
     const local = await checkLocalEngine().catch(() => null);
-    if (local && local.installed) {
+    if (local && (local.installed || ["nis","fsr1","dlss-nr","rtx-video"].includes(model))) {
       const res = await invoke<{ output_path: string; duration_secs: number }>("upscale_local_native", {
         inputPath: filePath,
         scale,
@@ -373,7 +385,8 @@ export async function upscaleFileWithServer(
   // 5. Determinar ruta de salida
   let outputPath: string;
   const stem = dotIndex > 0 ? fileName.substring(0, dotIndex) : fileName;
-  const outputFileName = `${stem}_upscaled_${scale}x.${ext}`;
+  const engineSuffix = ["nis","fsr1","dlss-nr","rtx-video"].includes(model) ? `${model}_` : "";
+  const outputFileName = `${stem}_upscaled_${engineSuffix}${scale}x.png`;
 
   if (customOutputDir) {
     const sep = customOutputDir.includes("/") ? "/" : "\\";

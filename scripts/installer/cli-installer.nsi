@@ -1,6 +1,15 @@
 ; ==============================================================================
 ; cli-installer.nsi — Instalador ligero para Prisma Upscaler CLI (Windows x64)
 ; Autor: biglexj (2026) - Licencia MIT
+; ------------------------------------------------------------------------------
+; DEPRECADO: el instalador oficial del CLI ya no es este script NSIS.
+; El flujo de release usa Inno Setup (plantilla Biglex Modern 2.0):
+;     packaging\windows\setup-cli.iss
+;     packaging\windows\build-installer.ps1
+; Este archivo se conserva como referencia histórica del comportamiento
+; (registro en el PATH del usuario, alias "upscale.exe") y para poder generar
+; un instalador NSIS antiguo si fuera necesario. NO lo usa ningún script.
+; Ver packaging\windows\MIGRATION.md.
 ; ==============================================================================
 
 !include "MUI2.nsh"
@@ -8,7 +17,7 @@
 !include "WinMessages.nsh"
 
 !ifndef VERSION
-  !define VERSION "1.0.0"
+  !define VERSION "1.0.2"
 !endif
 
 !ifndef OUTFILE

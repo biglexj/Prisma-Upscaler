@@ -1,18 +1,18 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import { AIModel } from "../services/types";
+import { DEFAULT_MODELS } from "../services/api";
 import {
   X,
   Palette,
   Camera,
   Flame,
   SlidersHorizontal,
-  Layers,
+  Settings2,
   CheckCircle2,
   Sparkles,
 } from "lucide-react";
 
-const FALLBACK_PHOTO_IMAGE = "/models/realesrgan-x4plus.webp";
-const FALLBACK_GLOBAL_IMAGE = "/models/ultramix_balanced.webp";
+const BASE_MODEL_IDS = new Set(DEFAULT_MODELS.map((model) => model.id));
 
 const MODEL_COMPARISON_IMAGES: Record<string, string> = {
   "realesrgan-x4plus-anime": "/models/realesrgan-x4plus-anime.webp",
@@ -20,40 +20,6 @@ const MODEL_COMPARISON_IMAGES: Record<string, string> = {
   "ultrasharp": "/models/ultrasharp.webp",
   "remacri": "/models/remacri.webp",
   "ultramix_balanced": "/models/ultramix_balanced.webp",
-  "siax_anime": "/models/realesrgan-x4plus-anime.webp",
-  "realesr-animevideov3-x4": "/models/realesrgan-x4plus-anime.webp",
-  "2x-animesharpv4": "/models/realesrgan-x4plus-anime.webp",
-};
-
-/**
- * Resuelve la imagen de vista previa comparativa con doble sistema de fallback:
- * 1. Fallback de Fotografía (/models/realesrgan-x4plus.webp) para modelos de fotografía/realismo.
- * 2. Fallback Global / Predeterminado (/models/ultramix_balanced.webp) para modelos nuevos instalados, anime o propósito general.
- */
-const getModelComparisonImage = (model: AIModel): string => {
-  if (MODEL_COMPARISON_IMAGES[model.id]) {
-    return MODEL_COMPARISON_IMAGES[model.id];
-  }
-
-  const idLower = model.id.toLowerCase();
-  const descLower = (model.description || "").toLowerCase();
-  const nameLower = (model.name || "").toLowerCase();
-
-  const isPhoto =
-    model.category === "photo" ||
-    idLower.includes("photo") ||
-    idLower.includes("foto") ||
-    idLower.includes("real") ||
-    descLower.includes("fotografía") ||
-    descLower.includes("foto") ||
-    descLower.includes("paisaje") ||
-    nameLower.includes("foto");
-
-  if (isPhoto) {
-    return FALLBACK_PHOTO_IMAGE;
-  }
-
-  return FALLBACK_GLOBAL_IMAGE;
 };
 
 interface ModelSelectModalProps {
@@ -73,6 +39,12 @@ export const ModelSelectModal: React.FC<ModelSelectModalProps> = ({
   onSelectModel,
   onOpenSettings,
 }) => {
+  const [activeGroup, setActiveGroup] = useState<"base" | "added">("base");
+
+  useEffect(() => {
+    if (isOpen) setActiveGroup(BASE_MODEL_IDS.has(selectedModel) ? "base" : "added");
+  }, [isOpen, selectedModel]);
+
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape" && isOpen) {
@@ -85,10 +57,17 @@ export const ModelSelectModal: React.FC<ModelSelectModalProps> = ({
 
   if (!isOpen) return null;
 
+  const baseModels = models.filter((model) => BASE_MODEL_IDS.has(model.id));
+  const addedModels = models.filter((model) => !BASE_MODEL_IDS.has(model.id));
+  const visibleModels = activeGroup === "base" ? baseModels : addedModels;
+
   const getModelIcon = (id: string) => {
-    if (id.includes("anime") || id.includes("art")) return <Palette size={20} />;
+    if (id === "fsr1" || id === "nis") return <Sparkles size={20} />;
+    if (id === "rtx-video") return <Camera size={20} />;
+    if (id === "dlss-nr") return <SlidersHorizontal size={20} />;
+    if (id.includes("anime") || id.includes("art") || id.includes("siax")) return <Palette size={20} />;
     if (id.includes("sharp")) return <Flame size={20} />;
-    if (id.includes("remacri")) return <SlidersHorizontal size={20} />;
+    if (id.includes("remacri") || id.includes("restore") || id.includes("ultramix")) return <SlidersHorizontal size={20} />;
     return <Camera size={20} />;
   };
 
@@ -119,12 +98,13 @@ export const ModelSelectModal: React.FC<ModelSelectModalProps> = ({
       <div
         className="modal-card model-select-modal-dialog"
         onClick={(e) => e.stopPropagation()}
+        role="dialog" aria-modal="true" aria-labelledby="model-select-title"
       >
         {/* Header */}
         <div className="modal-header">
           <div className="modal-title-row">
             <Sparkles size={20} className="text-primary" />
-            <h2>Seleccionar modelo de IA</h2>
+            <h2 id="model-select-title">Seleccionar motor o modelo</h2>
           </div>
           <button
             type="button"
@@ -138,14 +118,21 @@ export const ModelSelectModal: React.FC<ModelSelectModalProps> = ({
 
         {/* Body con padding a los costados */}
         <div className="model-modal-body">
-          {/* Subtitle / Hint */}
-          <p className="model-modal-hint">
-            Elige el modelo neuronal optimizado para el tipo de imagen que deseas escalar.
-          </p>
+          <div className="model-group-tabs" role="group" aria-label="Grupo de modelos">
+            <button type="button" className={`settings-tab-btn ${activeGroup === "base" ? "active" : ""}`}
+              aria-pressed={activeGroup === "base"} onClick={() => setActiveGroup("base")}>
+              Modelos base <span className="tab-count-badge">{baseModels.length}</span>
+            </button>
+            <button type="button" className={`settings-tab-btn ${activeGroup === "added" ? "active" : ""}`}
+              aria-pressed={activeGroup === "added"} onClick={() => setActiveGroup("added")}>
+              Comunidad <span className="tab-count-badge">{addedModels.length}</span>
+            </button>
+          </div>
 
           {/* Cards Grid / List */}
-          <div className="model-cards-grid">
-            {models.map((model) => {
+          <div className="model-cards-grid" key={activeGroup}>
+            {visibleModels.length === 0 && <p className="model-empty-state">No hay modelos de la comunidad instalados. Puedes descargarlos o importarlos desde Configuración.</p>}
+            {visibleModels.map((model) => {
               const isSelected = model.id === selectedModel;
               const categoryBadge = getCategoryBadge(model.category);
 
@@ -153,13 +140,20 @@ export const ModelSelectModal: React.FC<ModelSelectModalProps> = ({
                 <div
                   key={model.id}
                   className={`model-card-item ${isSelected ? "selected" : ""}`}
+                  role="button" tabIndex={0} aria-pressed={isSelected}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" || event.key === " ") {
+                      event.preventDefault();
+                      handleSelect(model.id);
+                    }
+                  }}
                   onClick={() => handleSelect(model.id)}
                 >
                   {/* Header de la tarjeta */}
                   <div className="model-card-top">
                     <div className="model-card-icon-title">
                       <span className="model-card-icon">{getModelIcon(model.id)}</span>
-                      <div>
+                      <div className="model-card-heading">
                         <h3 className="model-card-title">{model.name}</h3>
                         <span
                           className="model-card-cat-badge"
@@ -189,9 +183,11 @@ export const ModelSelectModal: React.FC<ModelSelectModalProps> = ({
                   {/* Descripción */}
                   <p className="model-card-desc">{model.description}</p>
 
-                  {/* Comparativa visual real Antes / Después con doble fallback */}
+                  {/* Comparativa específica del modelo, cuando existe. */}
                   {(() => {
-                    const comparisonSrc = getModelComparisonImage(model);
+                    if (model.engine && model.engine !== "ncnn") return null;
+                    const comparisonSrc = MODEL_COMPARISON_IMAGES[model.id];
+                    if (!comparisonSrc) return null;
                     const displayScale = model.scales && model.scales.length > 0 ? model.scales[model.scales.length - 1] : 4;
                     return (
                       <div className="model-card-comparativa-wrapper">
@@ -201,7 +197,7 @@ export const ModelSelectModal: React.FC<ModelSelectModalProps> = ({
                           className="model-card-comparativa-img"
                           loading="lazy"
                           onError={(e) => {
-                            (e.currentTarget as HTMLImageElement).src = FALLBACK_GLOBAL_IMAGE;
+                            e.currentTarget.closest<HTMLElement>(".model-card-comparativa-wrapper")?.setAttribute("hidden", "");
                           }}
                         />
                         <div className="comparativa-tag before">Antes (Original)</div>
@@ -221,9 +217,8 @@ export const ModelSelectModal: React.FC<ModelSelectModalProps> = ({
         {/* Footer */}
         <div className="modal-footer model-modal-footer">
           <div className="modal-footer-tip">
-            <span className="tip-bulb">💡</span>
             <span className="modal-tip-text">
-              Escalas 2x, 3x y 4x activadas.{" "}
+              Las escalas disponibles dependen del motor seleccionado.{" "}
               {onOpenSettings && (
                 <button
                   type="button"
@@ -232,9 +227,9 @@ export const ModelSelectModal: React.FC<ModelSelectModalProps> = ({
                     onClose();
                     onOpenSettings();
                   }}
-                  title="Abrir pestaña de Modelos en Configuración"
+                  title="Abrir Configuración de motores"
                 >
-                  ¿Buscas más modelos como UltraSharp o Remacri? Ver modelos opcionales ⚙️
+                  <Settings2 size={14} aria-hidden="true" /> Administrar modelos
                 </button>
               )}
             </span>
