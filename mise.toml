@@ -11,6 +11,26 @@ raw_args = true
 description = "Compilar frontend y binarios Cargo sin generar instalador"
 file = "scripts/mise-task.ts"
 
+[tasks.check]
+raw_args = true
+description = "Verificar tipos del frontend de desktop/ y compilar la workspace Cargo"
+file = "scripts/mise-task.ts"
+
+[tasks.test]
+raw_args = true
+description = "Ejecutar las pruebas de la workspace Cargo"
+file = "scripts/mise-task.ts"
+
+[tasks."dev:gpui"]
+raw_args = true
+description = "Ejecutar la prueba de interfaz GPUI (GPUI Kit) en desktop-gpui/"
+file = "scripts/mise-task.ts"
+
+[tasks."build:gpui"]
+raw_args = true
+description = "Compilar la prueba de interfaz GPUI (GPUI Kit) con toolchain MSVC"
+file = "scripts/mise-task.ts"
+
 [tasks.release]
 raw_args = true
 description = "Generar instaladores oficiales (GUI y CLI) en release/ sin publicar"

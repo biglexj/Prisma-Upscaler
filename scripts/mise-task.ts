@@ -1,4 +1,5 @@
 #!/usr/bin/env bun
+import { publishRelease } from "../../Scripts/releases/aurora-publisher.ts";
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { resolve, join } from "node:path";
@@ -28,22 +29,55 @@ const appVersion = pkg.version;
 const appName = "Prisma Upscaler";
 const repository = "biglexj/Prisma-Upscaler";
 
-const help = `Prisma Upscaler: mise <dev|build|release|publish> [opciones]
+// --- Entorno MSVC para la prueba de interfaz GPUI (GPUI Kit) -----------------
+// GPUI exige en Windows el toolchain MSVC y el enlazador de MSVC (link.exe) de
+// la carga "Desktop development with C++" de Visual Studio. El toolchain por
+// defecto de la maquina (x86_64-pc-windows-gnullvm) no sirve, y Git antepone
+// ademas un link.exe incompatible en el PATH.
+const GPUI_TOOLCHAIN = "stable-x86_64-pc-windows-msvc";
+
+function findVcvars(): string | null {
+    const programFilesX86 = process.env["ProgramFiles(x86)"] ?? "C:\\Program Files (x86)";
+    const vswhere = join(programFilesX86, "Microsoft Visual Studio", "Installer", "vswhere.exe");
+    if (!existsSync(vswhere)) return null;
+
+    const res = runCmdSync([
+        vswhere, "-latest", "-products", "*",
+        "-requires", "Microsoft.VisualStudio.Component.VC.Tools.x86.x64",
+        "-property", "installationPath",
+    ]);
+    if (res.code !== 0 || !res.stdout) return null;
+
+    const vcvars = join(res.stdout.trim(), "VC", "Auxiliary", "Build", "vcvars64.bat");
+    return existsSync(vcvars) ? vcvars : null;
+}
+
+const help = `Prisma Upscaler: mise <dev|build|check|test|release|publish> [opciones]
   dev      Ejecutar en modo desarrollo (Tauri v2 en desktop/).
   build    Compilar frontend y binarios Cargo sin instalador.
+  check    Verificar tipos del frontend de desktop/ y compilar la workspace Cargo.
+  test     Ejecutar las pruebas de la workspace Cargo.
   release  Generar instaladores oficiales (GUI y CLI) en release/.
   publish  [github|all] Publicar en GitHub y sincronizar ficha en Aurora.
   --plan   Mostrar los comandos o el plan sin ejecutar acciones ni escribir.
   --check  Para publish: verificar requisitos locales y remotos sin escribir.
 
+Prueba de interfaz GPUI (GPUI Kit, toolchain MSVC):
+  dev:gpui    Ejecutar la ventana de prueba en desktop-gpui/.
+  build:gpui  Compilar la ventana de prueba en desktop-gpui/.
+
 Ejemplos:
   mise dev
   mise dev --plan
   mise build --plan
+  mise check --plan
+  mise test --plan
   mise release --plan
   mise publish --plan
   mise publish github --plan
   mise publish --check
+  mise dev:gpui
+  mise build:gpui --plan
 `;
 
 async function handlePublish(args: string[]): Promise<number> {
@@ -150,9 +184,6 @@ export async function main(args = Bun.argv.slice(2)): Promise<number> {
         return 0;
     }
 
-    if (action === "publish") {
-        return handlePublish(rest);
-    }
 
     const isPlan = rest.includes("--plan");
 
@@ -181,16 +212,89 @@ export async function main(args = Bun.argv.slice(2)): Promise<number> {
         return (await child.exited) ?? 0;
     }
 
+    if (action === "check") {
+        const cmdFe = ["bun", "run", "--cwd", "desktop", "check"];
+        const cmdCargo = ["cargo", "check", "--workspace"];
+        console.log(`check ${appName}\nDirectorio: ${root}\nComando: ${cmdFe.join(" ")} && ${cmdCargo.join(" ")}`);
+        if (isPlan) return 0;
+
+        console.log("\n==> [1/2] Verificando tipos del frontend de desktop/...");
+        const resFe = runCmdSync(cmdFe);
+        if (resFe.code !== 0) {
+            console.error(resFe.stderr || resFe.stdout);
+            throw new Error(`Fallo en la verificación de tipos del frontend (código ${resFe.code})`);
+        }
+        console.log("==> [2/2] Compilando la workspace Cargo (cargo check)...");
+        const resBe = runCmdSync(cmdCargo);
+        if (resBe.code !== 0) {
+            console.error(resBe.stderr || resBe.stdout);
+            throw new Error(`Fallo en la verificación de la workspace Cargo (código ${resBe.code})`);
+        }
+        return 0;
+    }
+
+    if (action === "test") {
+        const cmd = ["cargo", "test", "--workspace"];
+        console.log(`test ${appName}\nDirectorio: ${root}\nComando: ${cmd.join(" ")}`);
+        if (isPlan) return 0;
+
+        const res = runCmdSync(cmd);
+        if (res.code !== 0) {
+            console.error(res.stderr || res.stdout);
+            throw new Error(`Fallaron las pruebas de la workspace Cargo (código ${res.code})`);
+        }
+        return 0;
+    }
+
+    if (action === "dev:gpui" || action === "build:gpui") {
+        const manifest = join(root, "desktop-gpui", "Cargo.toml");
+        const sub = action === "dev:gpui" ? "run --" : "build";
+        const vcvars = findVcvars();
+
+        console.log(`${action} ${appName}\nDirectorio: ${root}\nManifest: ${manifest}`);
+
+        if (!vcvars) {
+            console.error("\n❌ No se localizo el entorno MSVC de Visual Studio.");
+            console.error("   Requisito de GPUI Kit en Windows: Visual Studio (Build Tools o Community) con la carga");
+            console.error("   'Desktop development with C++' (MSVC y Windows SDK).");
+            console.error("   Instala la carga y vuelve a ejecutar el comando.");
+            return 1;
+        }
+
+        const cmdLine = `call "${vcvars}" >nul && cargo +${GPUI_TOOLCHAIN} ${sub} --manifest-path "${manifest}"`;
+        console.log(`Entorno MSVC: ${vcvars}\nComando: ${cmdLine}`);
+        if (isPlan) return 0;
+
+        console.log("\n==> Iniciando la prueba de interfaz GPUI (GPUI Kit) con toolchain MSVC...");
+        const child = Bun.spawn(["cmd.exe", "/d", "/s", "/c", cmdLine], { cwd: root, stdin: "inherit", stdout: "inherit", stderr: "inherit" });
+        return (await child.exited) ?? 0;
+    }
+
     if (action === "release") {
-        const psArgs = [
-            "powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
-            "-File", "./scripts/release/build-release.ps1", "-LocalOnly",
-        ];
+        const psArgs = ["powershell","-NoProfile","-ExecutionPolicy","Bypass","-File","./scripts/release/build-release.ps1","-LocalOnly"];
         console.log(`release ${appName}\nDirectorio: ${root}\nComando: ${psArgs.join(" ")}`);
         if (isPlan) return 0;
 
         const child = Bun.spawn(psArgs, { cwd: root, stdin: "inherit", stdout: "inherit", stderr: "inherit" });
         return (await child.exited) ?? 0;
+    }
+
+    if (action === "publish") {
+        return publishRelease({
+            slug: "prisma-upscaler",
+            appName: "Prisma Upscaler",
+            repository: "biglexj/Prisma-Upscaler",
+            version: appVersion,
+            versionCode: 10002,
+            projectRoot: root,
+            primaryAssetPattern: new RegExp(`^Prisma_Upscaler_${appVersion}-setup\\.exe$`, "i"),
+            build: async (isPlan) => {
+                const psArgs = ["powershell","-NoProfile","-ExecutionPolicy","Bypass","-File","./scripts/release/build-release.ps1","-LocalOnly"];
+                if (isPlan) return 0;
+                const child = Bun.spawn(psArgs, { cwd: root, stdin: "inherit", stdout: "inherit", stderr: "inherit" });
+                return (await child.exited) ?? 0;
+            }
+        }, rest);
     }
 
     throw new Error(`Acción desconocida: ${action}. Usa mise dev, mise build, mise release o mise publish.`);
