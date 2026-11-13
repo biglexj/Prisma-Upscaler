@@ -57,7 +57,15 @@ fn main() {
     gpui_kit::application().run(|cx| {
         gpui_kit::init(cx);
 
+        // La ventana abre con los bounds por defecto, que pueden exceder la
+        // pantalla y dejar el titulo recortado: se fija un tamano y se centra.
+        let tamano = gpui_kit::Size {
+            width: px(560.0),
+            height: px(300.0),
+        };
+
         let mut options = WindowOptions::default();
+        options.window_bounds = Some(WindowBounds::Windowed(gpui_kit::Bounds::centered(None, tamano, cx)));
         options.titlebar = Some(TitlebarOptions {
             title: Some(titulo_ventana().into()),
             ..Default::default()
