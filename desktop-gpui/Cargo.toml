@@ -1,0 +1,13 @@
+[package]
+name = "prisma-upscaler-gpui"
+version = "0.1.0"
+edition = "2024"
+description = "Prueba de interfaz GPUI (GPUI Kit) para Prisma Upscaler"
+license = "MIT"
+
+# Crate independiente por ahora: GPUI requiere target MSVC en Windows y la
+# workspace principal usa `stable-x86_64-pc-windows-gnullvm`.
+[workspace]
+
+[dependencies]
+gpui-kit = "0.9.1"
