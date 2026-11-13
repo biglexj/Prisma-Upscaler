@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::scroll::ScrollableElement;
 use gpui_kit::*;
-use gpui_kit::{Context, Entity, FocusHandle, MouseButton, StatefulInteractiveElement};
+use gpui_kit::{Context, Entity, ExternalPaths, FocusHandle, MouseButton, StatefulInteractiveElement};
 
 use crate::dialogo;
 use crate::engine;
@@ -50,6 +50,8 @@ pub struct PrismaApp {
     pub runtime: tokio::runtime::Handle,
     /// Foco del diálogo de modelos, para que reciba la tecla Escape.
     pub focus_modal: FocusHandle,
+    /// `true` mientras se arrastra un archivo sobre la zona de selección.
+    pub arrastrando_sobre: bool,
 }
 
 impl PrismaApp {
@@ -70,6 +72,7 @@ impl PrismaApp {
             motor_instalado: engine::motor_instalado(),
             runtime,
             focus_modal,
+            arrastrando_sobre: false,
         }
     }
 
@@ -87,10 +90,23 @@ impl PrismaApp {
         self.resultado = None;
         self.error = None;
         self.slider = 0.5;
+        self.arrastrando_sobre = false;
         self.dimensiones = self
             .imagen
             .as_ref()
             .and_then(|ruta| image::image_dimensions(ruta).ok());
+    }
+
+    /// Abre el diálogo nativo y carga la imagen elegida.
+    fn seleccionar_imagen(&mut self, cx: &mut Context<Self>) {
+        let ruta = dialogo::elegir_archivo(
+            "Seleccionar imagen",
+            Some(("Imágenes", &["png", "jpg", "jpeg", "webp"])),
+        );
+        if let Some(ruta) = ruta {
+            self.cargar_imagen(ruta);
+            cx.notify();
+        }
     }
 
     /// Lanza la inferencia real en segundo plano.
@@ -284,6 +300,16 @@ fn vista_previa(modelo: &Modelo) -> Vec<gpui::AnyElement> {
                 ),
         )
         .into_any_element()]
+}
+
+/// Extensiones de imagen aceptadas al arrastrar un archivo sobre la zona.
+fn es_imagen(ruta: &std::path::Path) -> bool {
+    matches!(
+        ruta.extension()
+            .map(|e| e.to_string_lossy().to_ascii_lowercase())
+            .as_deref(),
+        Some("png" | "jpg" | "jpeg" | "webp" | "bmp")
+    )
 }
 
 /// Distintivo flotante del comparador, equivalente a `.comparison-badge`.
@@ -503,16 +529,9 @@ impl PrismaApp {
                         .cursor(gpui_kit::CursorStyle::PointingHand)
                         .id("paso1-seleccionar")
                         .on_click(move |_, _, cx| {
-                            let ruta = dialogo::elegir_archivo(
-                                "Seleccionar imagen",
-                                Some(("Imágenes", &["png", "jpg", "jpeg", "webp"])),
-                            );
-                            if let Some(ruta) = ruta {
-                                entidad.update(cx, |this, cx| {
-                                    this.cargar_imagen(ruta);
-                                    cx.notify();
-                                });
-                            }
+                            entidad.update(cx, |this, cx| {
+                                this.seleccionar_imagen(cx);
+                            });
                         })
                         .child(
                             div()
@@ -854,7 +873,7 @@ impl PrismaApp {
             .flex_col();
 
         if self.imagen.is_none() {
-            return area.child(self.zona_seleccion());
+            return area.child(self.zona_seleccion(entidad));
         }
 
         area.child(self.aviso_error()).child(self.comparador(entidad, tamano))
@@ -886,34 +905,99 @@ impl PrismaApp {
     }
 
     /// Zona de selección inicial, equivalente a `components/DropZone.tsx`.
-    fn zona_seleccion(&self) -> impl IntoElement {
+    ///
+    /// Acepta el arrastre de archivos desde el explorador y el botón
+    /// "Explorar archivos"; el borde punteado se enciende al pasar el ratón
+    /// o al soltar un archivo encima.
+    fn zona_seleccion(&mut self, entidad: &Entity<PrismaApp>) -> impl IntoElement {
+        let explorar = entidad.clone();
+        let soltar = entidad.clone();
+        let arrastrando = entidad.clone();
+        let arrastrando_salida = entidad.clone();
+
+        let encima = self.arrastrando_sobre;
+        let borde = if encima {
+            theme::hex(theme::PRIMARY)
+        } else {
+            theme::hexa(0xffffff, 0.12)
+        };
+        let fondo = if encima {
+            theme::hexa(theme::PRIMARY, 0.04)
+        } else {
+            theme::hexa(0xffffff, 0.01)
+        };
+
         div()
+            .group("dropzone")
             .flex_1()
             .flex()
             .items_center()
             .justify_center()
-            .rounded(px(24.0))
-            .border_2()
-            .border_color(theme::hexa(0xffffff, 0.12))
-            .bg(theme::hex(theme::BG_SURFACE))
             .child(
                 div()
+                    .id("dropzone")
+                    .w_full()
+                    .max_w(px(520.0))
+                    .rounded(px(24.0))
+                    .border_2()
+                    .border_dashed()
+                    .border_color(borde)
+                    .px_8()
+                    .py_12()
                     .flex()
                     .flex_col()
                     .items_center()
-                    .gap_2()
+                    .gap_3()
+                    .bg(fondo)
+                    // Al pasar el ratón por encima, el borde se enciende.
+                    .group_hover("dropzone", |style| {
+                        style
+                            .border_color(theme::hex(theme::PRIMARY))
+                            .bg(theme::hexa(theme::PRIMARY, 0.04))
+                    })
+                    // Arrastre de archivos desde el explorador.
+                    .on_drag_move::<ExternalPaths>(move |_, _, cx| {
+                        arrastrando.update(cx, |this, cx| {
+                            if !this.arrastrando_sobre {
+                                this.arrastrando_sobre = true;
+                                cx.notify();
+                            }
+                        });
+                    })
+                    .on_mouse_exit({
+                        let arrastrando = arrastrando_salida.clone();
+                        move |_, _, cx| {
+                            arrastrando.update(cx, |this, cx| {
+                                if this.arrastrando_sobre {
+                                    this.arrastrando_sobre = false;
+                                    cx.notify();
+                                }
+                            });
+                        }
+                    })
+                    .on_drop::<ExternalPaths>(move |rutas, _, cx| {
+                        let imagen = rutas
+                            .0
+                            .iter()
+                            .find(|ruta| es_imagen(ruta))
+                            .cloned();
+                        if let Some(ruta) = imagen {
+                            soltar.update(cx, |this, cx| {
+                                this.cargar_imagen(ruta);
+                                cx.notify();
+                            });
+                        }
+                    })
                     // Burbuja con el icono de subida, como en la zona original.
                     .child(
                         div()
-                            .size(px(64.0))
+                            .size(px(80.0))
                             .rounded_full()
-                            .bg(theme::hexa(theme::PRIMARY, 0.12))
-                            .border_1()
-                            .border_color(theme::hexa(theme::PRIMARY, 0.35))
+                            .bg(theme::hexa(theme::PRIMARY, 0.1))
                             .flex()
                             .items_center()
                             .justify_center()
-                            .text_size(px(28.0))
+                            .text_size(px(32.0))
                             .text_color(theme::hex(theme::PRIMARY))
                             .child(IconName::Upload),
                     )
@@ -935,9 +1019,43 @@ impl PrismaApp {
                             .flex()
                             .flex_row()
                             .gap_2()
-                            .child(chip("Presiona Ctrl+V para pegar", theme::TEXT_DIM))
-                            .child(chip("Hasta 100 MB", theme::TEXT_DIM))
-                            .child(chip("GPU Vulkan Local", theme::ACCENT_CYAN)),
+                            .child(chip_con_icon(
+                                IconName::Clipboard,
+                                "Presiona Ctrl+V para pegar",
+                                theme::TEXT_MUTED,
+                            ))
+                            .child(chip_con_icon(
+                                IconName::Image,
+                                "Hasta 100 MB",
+                                theme::TEXT_MUTED,
+                            ))
+                            .child(chip_con_icon(
+                                IconName::Zap,
+                                "GPU Vulkan Local",
+                                theme::ACCENT_CYAN,
+                            )),
+                    )
+                    // Botón para abrir el explorador de archivos.
+                    .child(
+                        div()
+                            .id("dropzone-explorar")
+                            .mt_1()
+                            .px_6()
+                            .py(px(10.0))
+                            .rounded(px(12.0))
+                            .border_1()
+                            .border_color(theme::borde())
+                            .bg(theme::hex(theme::BG_SURFACE_ELEVATED))
+                            .text_size(px(13.0))
+                            .font_weight(gpui::FontWeight::SEMIBOLD)
+                            .text_color(theme::hex(theme::TEXT_MAIN))
+                            .cursor(gpui_kit::CursorStyle::PointingHand)
+                            .on_click(move |_, _, cx| {
+                                explorar.update(cx, |this, cx| {
+                                    this.seleccionar_imagen(cx);
+                                });
+                            })
+                            .child("Explorar archivos"),
                     ),
             )
     }
