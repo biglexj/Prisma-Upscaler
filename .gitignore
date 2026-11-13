@@ -31,4 +31,5 @@ dist/
 
 # Artefactos de la prueba de interfaz GPUI (crate independiente)
 /desktop-gpui/target/
+/desktop-gpui/target-*/
 

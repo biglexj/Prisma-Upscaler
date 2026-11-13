@@ -29,12 +29,12 @@ const appVersion = pkg.version;
 const appName = "Prisma Upscaler";
 const repository = "biglexj/Prisma-Upscaler";
 
-// --- Entorno MSVC para la prueba de interfaz GPUI (GPUI Kit) -----------------
-// GPUI exige en Windows el toolchain MSVC y el enlazador de MSVC (link.exe) de
-// la carga "Desktop development with C++" de Visual Studio. El toolchain por
-// defecto de la maquina (x86_64-pc-windows-gnullvm) no sirve, y Git antepone
-// ademas un link.exe incompatible en el PATH.
-const GPUI_TOOLCHAIN = "stable-x86_64-pc-windows-msvc";
+// --- Toolchains para la prueba de interfaz GPUI (GPUI Kit) ------------------
+// GPUI Kit declara MSVC como requisito en Windows, pero en esta maquina el
+// toolchain por defecto (gnullvm) compila y enlaza el crate completo sin
+// depender de Visual Studio: es la via preferente cuando no hay MSVC.
+const GPUI_TOOLCHAIN_MSVC = "stable-x86_64-pc-windows-msvc";
+const GPUI_TOOLCHAIN_POR_DEFECTO = "stable-x86_64-pc-windows-gnullvm";
 
 function findVcvars(): string | null {
     const programFilesX86 = process.env["ProgramFiles(x86)"] ?? "C:\\Program Files (x86)";
@@ -50,6 +50,21 @@ function findVcvars(): string | null {
 
     const vcvars = join(res.stdout.trim(), "VC", "Auxiliary", "Build", "vcvars64.bat");
     return existsSync(vcvars) ? vcvars : null;
+}
+
+/// Ejecuta `vcvars64.bat` y devuelve el entorno que define (PATH, LIB, INCLUDE).
+/// Es preferible a encadenar `call vcvars && cargo`: permite invocar cargo con
+/// argumentos separados, sin que el interprete de comandos altere las rutas.
+function entornoMsvc(vcvars: string): Record<string, string> | null {
+    const res = runCmdSync(["cmd.exe", "/d", "/s", "/c", `call "${vcvars}" >nul && set`]);
+    if (res.code !== 0 || !res.stdout) return null;
+
+    const entorno: Record<string, string> = {};
+    for (const linea of res.stdout.split(/\r?\n/)) {
+        const separador = linea.indexOf("=");
+        if (separador > 0) entorno[linea.slice(0, separador)] = linea.slice(separador + 1);
+    }
+    return Object.keys(entorno).length > 0 ? entorno : null;
 }
 
 const help = `Prisma Upscaler: mise <dev|build|check|test|release|publish> [opciones]
@@ -248,25 +263,40 @@ export async function main(args = Bun.argv.slice(2)): Promise<number> {
 
     if (action === "dev:gpui" || action === "build:gpui") {
         const manifest = join(root, "desktop-gpui", "Cargo.toml");
-        const sub = action === "dev:gpui" ? "run --" : "build";
         const vcvars = findVcvars();
 
         console.log(`${action} ${appName}\nDirectorio: ${root}\nManifest: ${manifest}`);
 
-        if (!vcvars) {
-            console.error("\n❌ No se localizo el entorno MSVC de Visual Studio.");
-            console.error("   Requisito de GPUI Kit en Windows: Visual Studio (Build Tools o Community) con la carga");
-            console.error("   'Desktop development with C++' (MSVC y Windows SDK).");
-            console.error("   Instala la carga y vuelve a ejecutar el comando.");
-            return 1;
+        let toolchain = GPUI_TOOLCHAIN_POR_DEFECTO;
+        let entorno: Record<string, string> | undefined;
+
+        if (vcvars) {
+            const capturado = entornoMsvc(vcvars);
+            if (capturado) {
+                toolchain = GPUI_TOOLCHAIN_MSVC;
+                entorno = capturado;
+                console.log(`Entorno MSVC: ${vcvars}`);
+            }
         }
 
-        const cmdLine = `call "${vcvars}" >nul && cargo +${GPUI_TOOLCHAIN} ${sub} --manifest-path "${manifest}"`;
-        console.log(`Entorno MSVC: ${vcvars}\nComando: ${cmdLine}`);
+        if (!entorno) {
+            console.log(`Entorno MSVC no disponible; se usa el toolchain ${GPUI_TOOLCHAIN_POR_DEFECTO}.`);
+        }
+
+        // En `cargo run`, el separador `--` va al final: antes pasaria
+        // --manifest-path como argumento del binario y no de cargo.
+        const args = [
+            "cargo", `+${toolchain}`,
+            action === "dev:gpui" ? "run" : "build",
+            "--manifest-path", manifest,
+            ...(action === "dev:gpui" ? ["--"] : []),
+        ];
+
+        console.log(`Comando: ${args.join(" ")}`);
         if (isPlan) return 0;
 
-        console.log("\n==> Iniciando la prueba de interfaz GPUI (GPUI Kit) con toolchain MSVC...");
-        const child = Bun.spawn(["cmd.exe", "/d", "/s", "/c", cmdLine], { cwd: root, stdin: "inherit", stdout: "inherit", stderr: "inherit" });
+        console.log("\n==> Iniciando la prueba de interfaz GPUI (GPUI Kit)...");
+        const child = Bun.spawn(args, { cwd: root, stdin: "inherit", stdout: "inherit", stderr: "inherit", env: entorno });
         return (await child.exited) ?? 0;
     }
 
