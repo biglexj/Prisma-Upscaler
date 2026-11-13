@@ -152,14 +152,28 @@ fn tarjeta() -> gpui::Div {
 /// Etiqueta de paso, equivalente a `.step-badge`.
 fn badge_paso(texto: &str) -> gpui::Div {
     div()
+        .flex_shrink_0()
         .text_size(px(11.0))
         .font_weight(gpui::FontWeight::BOLD)
         .rounded(px(4.0))
         .px_2()
-        .py(px(2.0))
-        .bg(theme::hexa(theme::PRIMARY, 0.18))
+        .py(px(3.0))
+        .bg(theme::hexa(0xffffff, 0.08))
         .text_color(theme::hex(theme::TEXT_MUTED))
         .child(texto.to_uppercase())
+}
+
+/// Encabezado de paso, equivalente a `.step-header`: insignia y título en la
+/// misma fila, con 8 px de separación.
+fn encabezado_paso(numero: &str, titulo: &str) -> gpui::Div {
+    div()
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap_2()
+        .w_full()
+        .child(badge_paso(numero))
+        .child(titulo_paso(titulo))
 }
 
 /// Título de paso, equivalente a `.step-title`.
@@ -188,6 +202,25 @@ fn chip(texto: &str, color: u32) -> gpui::Div {
         .py(px(2.0))
         .bg(theme::hexa(color, 0.15))
         .text_color(theme::hex(color))
+        .child(texto.to_string())
+}
+
+/// Distintivo flotante del comparador, equivalente a `.comparison-badge`.
+fn distintivo_pill(texto: &str, destacado: bool) -> gpui::Div {
+    div()
+        .px_3()
+        .py(px(5.0))
+        .rounded(px(8.0))
+        .bg(theme::hexa(0x0f172a, 0.85))
+        .border_1()
+        .border_color(if destacado {
+            theme::hexa(0x38bdf8, 0.6)
+        } else {
+            theme::hexa(0xffffff, 0.18)
+        })
+        .text_size(px(11.0))
+        .font_weight(gpui::FontWeight::EXTRA_BOLD)
+        .text_color(rgb(0xffffff))
         .child(texto.to_string())
 }
 
@@ -371,8 +404,7 @@ impl PrismaApp {
                 .unwrap_or_else(|| "Seleccionar imagen".to_string());
 
             tarjeta()
-                .child(badge_paso("Paso 1"))
-                .child(titulo_paso("Seleccionar imagen"))
+                .child(encabezado_paso("Paso 1", "Seleccionar imagen"))
                 .child(
                     div()
                         .flex()
@@ -422,8 +454,7 @@ impl PrismaApp {
             let modelo = self.modelo;
 
             tarjeta()
-                .child(badge_paso("Paso 2"))
-                .child(titulo_paso("Motor de procesamiento"))
+                .child(encabezado_paso("Paso 2", "Motor de procesamiento"))
                 .child(
                     div()
                         .flex()
@@ -508,8 +539,7 @@ impl PrismaApp {
                 .unwrap_or_else(|| "Misma carpeta (Predeterminada)".to_string());
 
             tarjeta()
-                .child(badge_paso("Paso 3"))
-                .child(titulo_paso("Carpeta de salida"))
+                .child(encabezado_paso("Paso 3", "Carpeta de salida"))
                 .child(
                     div()
                         .flex()
@@ -557,14 +587,14 @@ impl PrismaApp {
             let procesando = self.procesando;
 
             tarjeta()
-                .child(badge_paso("Paso 4"))
-                .child(titulo_paso("Ejecutar escalado"))
+                .child(encabezado_paso("Paso 4", "Ejecutar escalado"))
                 .child(
+                    // Dimensiones: rótulo arriba y comparación debajo, como en
+                    // el original; en una sola fila el texto se salía del panel.
                     div()
                         .flex()
-                        .flex_row()
-                        .items_center()
-                        .gap_2()
+                        .flex_col()
+                        .gap_1()
                         .rounded(px(8.0))
                         .px_3()
                         .py_2()
@@ -578,23 +608,30 @@ impl PrismaApp {
                         )
                         .child(
                             div()
-                                .text_size(px(12.0))
-                                .font_weight(gpui::FontWeight::BOLD)
-                                .text_color(theme::hex(theme::TEXT_MAIN))
-                                .child(format!("{w}×{h}")),
-                        )
-                        .child(
-                            div()
-                                .text_size(px(12.0))
-                                .text_color(theme::hex(0x38bdf8))
-                                .child("➔"),
-                        )
-                        .child(
-                            div()
-                                .text_size(px(12.0))
-                                .font_weight(gpui::FontWeight::BOLD)
-                                .text_color(theme::hex(0x38bdf8))
-                                .child(format!("{}×{}", w * escala, h * escala)),
+                                .flex()
+                                .flex_row()
+                                .items_center()
+                                .gap_2()
+                                .child(
+                                    div()
+                                        .text_size(px(12.0))
+                                        .font_weight(gpui::FontWeight::BOLD)
+                                        .text_color(theme::hex(theme::TEXT_MAIN))
+                                        .child(format!("{w}×{h}")),
+                                )
+                                .child(
+                                    div()
+                                        .text_size(px(12.0))
+                                        .text_color(theme::hex(0x38bdf8))
+                                        .child("➔"),
+                                )
+                                .child(
+                                    div()
+                                        .text_size(px(12.0))
+                                        .font_weight(gpui::FontWeight::BOLD)
+                                        .text_color(theme::hex(0x38bdf8))
+                                        .child(format!("{}×{}", w * escala, h * escala)),
+                                ),
                         ),
                 )
                 .child(
@@ -830,10 +867,42 @@ impl PrismaApp {
         let original = self.imagen.clone().unwrap();
         let mejorada = self.resultado.as_ref().map(|r| r.ruta_salida.clone());
 
-        // El área visible del visor: el panel lateral y el relleno son fijos.
-        let x0 = px(theme::ANCHO_BARRA + theme::RELLENO);
-        let ancho = (tamano.width - x0 - px(theme::RELLENO)).max(px(1.0));
-        let alto = (tamano.height - px(theme::ALTO_CABECERA + theme::RELLENO * 2.0)).max(px(1.0));
+        // Geometría del visor. El área útil se descuenta de la ventana: barra
+        // de título de la ventana, cabecera de la aplicación, rellenos, barra
+        // de herramientas y hueco entre ellas.
+        const ALTO_BARRA_TITULO: f32 = 34.0;
+        const ALTO_BARRA_HERRAMIENTAS: f32 = 48.0;
+        const HUECO: f32 = 8.0;
+        /// Margen reservado dentro del visor: la imagen nunca lo toca.
+        const MARGEN: f32 = 12.0;
+
+        let vp_w = (tamano.width - px(theme::ANCHO_BARRA + theme::RELLENO * 2.0)).max(px(1.0));
+        let vp_h = (tamano.height
+            - px(ALTO_BARRA_TITULO
+                + theme::ALTO_CABECERA
+                + theme::RELLENO * 2.0
+                + ALTO_BARRA_HERRAMIENTAS
+                + HUECO))
+            .max(px(1.0));
+
+        let area_w = (vp_w - px(MARGEN * 2.0)).max(px(1.0));
+        let area_h = (vp_h - px(MARGEN * 2.0)).max(px(1.0));
+
+        // La imagen se muestra completa (object-fit: contain) y el contenedor
+        // adopts su proporción, de modo que el divisor cae siempre sobre la
+        // imagen y no sobre el fondo.
+        let (ancho_natural, alto_natural) = self.dimensiones.unwrap_or((1, 1));
+        let factor = (area_w / px(ancho_natural as f32)).min(area_h / px(alto_natural as f32));
+        let ancho = px(ancho_natural as f32) * factor;
+        let alto = px(alto_natural as f32) * factor;
+
+        // Desplazamiento del marco de la imagen dentro del visor.
+        let offset_x = px(MARGEN) + (area_w - ancho) / 2.0;
+        let offset_y = px(MARGEN) + (area_h - alto) / 2.0;
+
+        // Origen de la imagen en coordenadas de ventana, para traducir el ratón.
+        let x_imagen = px(theme::ANCHO_BARRA + theme::RELLENO) + offset_x;
+
         let porcentaje = self.slider.clamp(0.0, 1.0);
         let ancho_cortado = ancho * porcentaje;
 
@@ -841,10 +910,7 @@ impl PrismaApp {
         let base = div()
             .absolute()
             .inset_0()
-            .flex()
-            .items_center()
-            .justify_center()
-            .child(img(original).w(ancho).h(alto));
+            .child(img(original).w_full().h_full());
 
         // Capa recortada: la versión mejorada, revelada hasta el divisor.
         let mut recortada = div()
@@ -905,7 +971,7 @@ impl PrismaApp {
                     let x = evento.position.x;
                     entidad.update(cx, |this, cx| {
                         this.arrastrando = true;
-                        this.slider = ((x - x0) / ancho).clamp(0.0, 1.0);
+                        this.slider = ((x - x_imagen) / ancho).clamp(0.0, 1.0);
                         cx.notify();
                     });
                 }
@@ -916,7 +982,7 @@ impl PrismaApp {
                     let x = evento.position.x;
                     entidad.update(cx, |this, cx| {
                         if this.arrastrando {
-                            this.slider = ((x - x0) / ancho).clamp(0.0, 1.0);
+                            this.slider = ((x - x_imagen) / ancho).clamp(0.0, 1.0);
                             cx.notify();
                         }
                     });
@@ -931,6 +997,8 @@ impl PrismaApp {
                     });
                 }
             });
+
+        let escala = self.escala;
 
         div()
             .flex()
@@ -947,11 +1015,37 @@ impl PrismaApp {
                     .rounded(px(8.0))
                     .overflow_hidden()
                     .bg(theme::hex(0x06080d))
-                    .child(base)
-                    .child(recortada)
-                    .child(divisor)
-                    .child(asa)
-                    .child(zona),
+                    // Marco de la imagen, con el margen reservado.
+                    .child(
+                        div()
+                            .absolute()
+                            .left(offset_x)
+                            .top(offset_y)
+                            .w(ancho)
+                            .h(alto)
+                            .overflow_hidden()
+                            .child(base)
+                            .child(recortada)
+                            .child(divisor)
+                            .child(asa)
+                            .child(zona),
+                    )
+                    // Distintivos: original arriba a la izquierda y resultado
+                    // abajo a la derecha, sin ocupar la misma franja.
+                    .child(
+                        div()
+                            .absolute()
+                            .top(px(16.0))
+                            .left(px(16.0))
+                            .child(distintivo_pill("ORIGINAL", false)),
+                    )
+                    .child(
+                        div()
+                            .absolute()
+                            .bottom(px(16.0))
+                            .right(px(16.0))
+                            .child(distintivo_pill(&format!("{escala}X ULTRA HD"), true)),
+                    ),
             )
     }
 
