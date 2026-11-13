@@ -65,7 +65,7 @@ fn main() {
         });
 
         gpui_kit::open_window(options, cx, move |_, cx| {
-            cx.new(|_| PrismaApp::new(handle.clone()))
+            cx.new(|cx| PrismaApp::new(handle.clone(), cx.focus_handle()))
         })
         .expect("no se pudo abrir la ventana");
         });

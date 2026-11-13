@@ -21,6 +21,11 @@ raw_args = true
 description = "Ejecutar las pruebas de la workspace Cargo"
 file = "scripts/mise-task.ts"
 
+[tasks.gpui]
+raw_args = true
+description = "Ejecutar la interfaz GPUI (GPUI Kit) de Prisma Upscaler"
+file = "scripts/mise-task.ts"
+
 [tasks."dev:gpui"]
 raw_args = true
 description = "Ejecutar la prueba de interfaz GPUI (GPUI Kit) en desktop-gpui/"

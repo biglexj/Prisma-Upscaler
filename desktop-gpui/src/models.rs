@@ -50,6 +50,8 @@ pub struct Modelo {
     pub escalas: &'static [u32],
     pub categoria: Categoria,
     pub arquitectura: &'static str,
+    /// Vista previa de la comparativa (imagen de referencia del original).
+    pub previa: Option<&'static str>,
     /// Motor de `processing` asociado; `None` significa motor NCNN con modelo.
     pub motor: Option<Engine>,
 }
@@ -70,6 +72,7 @@ pub const MODELOS_BASE: &[Modelo] = &[
         escalas: &[1, 2, 3, 4],
         categoria: Categoria::General,
         arquitectura: "NIS · GPU",
+        previa: None,
         motor: Some(Engine::Nis),
     },
     Modelo {
@@ -79,6 +82,7 @@ pub const MODELOS_BASE: &[Modelo] = &[
         escalas: &[1, 2, 3, 4],
         categoria: Categoria::General,
         arquitectura: "FSR 1 · GPU",
+        previa: None,
         motor: Some(Engine::Fsr1),
     },
     Modelo {
@@ -88,6 +92,7 @@ pub const MODELOS_BASE: &[Modelo] = &[
         escalas: &[2, 3, 4],
         categoria: Categoria::Anime,
         arquitectura: "RRDBNet",
+        previa: Some("realesrgan-x4plus-anime.webp"),
         motor: None,
     },
     Modelo {
@@ -97,6 +102,7 @@ pub const MODELOS_BASE: &[Modelo] = &[
         escalas: &[2, 3, 4],
         categoria: Categoria::Fotografia,
         arquitectura: "RRDBNet",
+        previa: Some("realesrgan-x4plus.webp"),
         motor: None,
     },
     Modelo {
@@ -106,6 +112,7 @@ pub const MODELOS_BASE: &[Modelo] = &[
         escalas: &[2, 3, 4],
         categoria: Categoria::Nitidez,
         arquitectura: "RRDBNet",
+        previa: Some("ultrasharp.webp"),
         motor: None,
     },
     Modelo {
@@ -115,6 +122,7 @@ pub const MODELOS_BASE: &[Modelo] = &[
         escalas: &[2, 3, 4],
         categoria: Categoria::Restauracion,
         arquitectura: "RRDBNet",
+        previa: Some("remacri.webp"),
         motor: None,
     },
     Modelo {
@@ -124,6 +132,7 @@ pub const MODELOS_BASE: &[Modelo] = &[
         escalas: &[2, 3, 4],
         categoria: Categoria::Fotografia,
         arquitectura: "RRDBNet",
+        previa: Some("ultramix_balanced.webp"),
         motor: None,
     },
 ];

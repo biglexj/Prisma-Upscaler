@@ -261,8 +261,9 @@ export async function main(args = Bun.argv.slice(2)): Promise<number> {
         return 0;
     }
 
-    if (action === "dev:gpui" || action === "build:gpui") {
+    if (action === "gpui" || action === "dev:gpui" || action === "build:gpui") {
         const manifest = join(root, "desktop-gpui", "Cargo.toml");
+        const ejecutar = action !== "build:gpui";
         const vcvars = findVcvars();
 
         console.log(`${action} ${appName}\nDirectorio: ${root}\nManifest: ${manifest}`);
@@ -287,15 +288,15 @@ export async function main(args = Bun.argv.slice(2)): Promise<number> {
         // --manifest-path como argumento del binario y no de cargo.
         const args = [
             "cargo", `+${toolchain}`,
-            action === "dev:gpui" ? "run" : "build",
+            ejecutar ? "run" : "build",
             "--manifest-path", manifest,
-            ...(action === "dev:gpui" ? ["--"] : []),
+            ...(ejecutar ? ["--"] : []),
         ];
 
         console.log(`Comando: ${args.join(" ")}`);
         if (isPlan) return 0;
 
-        console.log("\n==> Iniciando la prueba de interfaz GPUI (GPUI Kit)...");
+        console.log("\n==> Iniciando la interfaz GPUI (GPUI Kit)...");
         const child = Bun.spawn(args, { cwd: root, stdin: "inherit", stdout: "inherit", stderr: "inherit", env: entorno });
         return (await child.exited) ?? 0;
     }

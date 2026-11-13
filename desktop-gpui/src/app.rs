@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::scroll::ScrollableElement;
 use gpui_kit::*;
-use gpui_kit::{Context, Entity, MouseButton, StatefulInteractiveElement};
+use gpui_kit::{Context, Entity, FocusHandle, MouseButton, StatefulInteractiveElement};
 
 use crate::dialogo;
 use crate::engine;
@@ -48,10 +48,12 @@ pub struct PrismaApp {
     pub motor_instalado: bool,
     /// Runtime de Tokio para las inferencias en segundo plano.
     pub runtime: tokio::runtime::Handle,
+    /// Foco del diálogo de modelos, para que reciba la tecla Escape.
+    pub focus_modal: FocusHandle,
 }
 
 impl PrismaApp {
-    pub fn new(runtime: tokio::runtime::Handle) -> Self {
+    pub fn new(runtime: tokio::runtime::Handle, focus_modal: FocusHandle) -> Self {
         Self {
             imagen: None,
             dimensiones: None,
@@ -67,6 +69,7 @@ impl PrismaApp {
             adaptadores: engine::adaptadores(),
             motor_instalado: engine::motor_instalado(),
             runtime,
+            focus_modal,
         }
     }
 
@@ -203,6 +206,84 @@ fn chip(texto: &str, color: u32) -> gpui::Div {
         .bg(theme::hexa(color, 0.15))
         .text_color(theme::hex(color))
         .child(texto.to_string())
+}
+
+/// Etiqueta sobre la vista previa, equivalente a `.comparativa-tag`.
+fn tag_comparativa(texto: &str) -> gpui::Div {
+    div()
+        .px(px(9.0))
+        .py(px(2.5))
+        .rounded(px(5.0))
+        .bg(theme::hexa(0x0f172a, 0.85))
+        .text_size(px(10.0))
+        .font_weight(gpui::FontWeight::BOLD)
+        .text_color(rgb(0xffffff))
+        .child(texto.to_string())
+}
+
+/// Vista previa de la comparativa de un modelo, equivalente a
+/// `.model-card-comparativa-wrapper`. Sin imagen, no se muestra nada.
+fn vista_previa(modelo: &Modelo) -> Vec<gpui::AnyElement> {
+    let Some(archivo) = modelo.previa else {
+        return Vec::new();
+    };
+    let Some(ruta) = engine::ruta_previa(archivo) else {
+        return Vec::new();
+    };
+    let escala = modelo.escalas.last().copied().unwrap_or(4);
+
+    vec![div()
+        .relative()
+        .w_full()
+        .h(px(150.0))
+        .mt_1()
+        .rounded(px(12.0))
+        .overflow_hidden()
+        .border_1()
+        .border_color(theme::hexa(0xffffff, 0.1))
+        .bg(theme::hexa(0x000000, 0.4))
+        .child(img(ruta).w_full().h_full())
+        // Etiquetas de la comparativa.
+        .child(
+            div()
+                .absolute()
+                .bottom(px(8.0))
+                .left(px(8.0))
+                .child(tag_comparativa("Antes (Original)")),
+        )
+        .child(
+            div()
+                .absolute()
+                .bottom(px(8.0))
+                .right(px(8.0))
+                .child(tag_comparativa(&format!(
+                    "Después (Super-Resolución {escala}x)"
+                ))),
+        )
+        // Insignia central del divisor.
+        .child(
+            div()
+                .absolute()
+                .inset_0()
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(
+                    div()
+                        .size(px(24.0))
+                        .rounded_full()
+                        .bg(theme::hexa(0x0f172a, 0.88))
+                        .border_1()
+                        .border_color(theme::hexa(theme::PRIMARY, 0.65))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .text_size(px(12.0))
+                        .text_color(rgb(0xffffff))
+                        .child("⚡"),
+                ),
+        )
+        .into_any_element()]
 }
 
 /// Distintivo flotante del comparador, equivalente a `.comparison-badge`.
@@ -471,11 +552,14 @@ impl PrismaApp {
                         .bg(theme::hex(theme::BG_SURFACE))
                         .cursor(gpui_kit::CursorStyle::PointingHand)
                         .id("paso2-motor")
-                        .on_click(move |_, _, cx| {
+                        .on_click(move |_, window, cx| {
                             entidad_modelo.update(cx, |this, cx| {
                                 this.modal_modelos = true;
                                 cx.notify();
                             });
+                            // El diálogo recibe el foco para que Escape lo cierre.
+                            let foco = { entidad_modelo.read(cx).focus_modal.clone() };
+                            foco.focus(window, cx);
                         })
                         .child(
                             div()
@@ -1112,6 +1196,11 @@ impl PrismaApp {
 
     /// Selector de modelos, equivalente a `components/ModelSelectModal.tsx`.
     fn modal(&mut self, entidad: &Entity<PrismaApp>) -> impl IntoElement {
+        // Clic en el fondo: cierra el diálogo.
+        let fondo = entidad.clone();
+        // Escape: cierra el diálogo.
+        let escape = entidad.clone();
+
         div()
             .absolute()
             .inset_0()
@@ -1119,6 +1208,13 @@ impl PrismaApp {
             .items_center()
             .justify_center()
             .bg(theme::hexa(0x000000, 0.75))
+            .id("modal-fondo")
+            .on_click(move |_, _, cx| {
+                fondo.update(cx, |this, cx| {
+                    this.modal_modelos = false;
+                    cx.notify();
+                });
+            })
             .child(
                 div()
                     .flex()
@@ -1131,6 +1227,15 @@ impl PrismaApp {
                     .border_1()
                     .border_color(theme::borde())
                     .bg(theme::hex(0x101524))
+                    .track_focus(&self.focus_modal)
+                    .on_key_down(move |evento, _, cx| {
+                        if evento.keystroke.key == "escape" {
+                            escape.update(cx, |this, cx| {
+                                this.modal_modelos = false;
+                                cx.notify();
+                            });
+                        }
+                    })
                     .child(
                         div()
                             .text_size(px(15.0))
@@ -1213,7 +1318,10 @@ impl PrismaApp {
                                             .text_size(px(12.0))
                                             .text_color(theme::hex(theme::TEXT_MUTED))
                                             .child(modelo.descripcion),
-                                    ),
+                                    )
+                                    // Vista previa de la comparativa, cuando el
+                                    // modelo la tiene.
+                                    .children(vista_previa(modelo)),
                             )
                             .child(
                                 div()

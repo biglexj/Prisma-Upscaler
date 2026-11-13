@@ -163,6 +163,27 @@ pub fn adaptadores() -> Vec<String> {
     prisma_upscaler_processing::spatial::adapters()
 }
 
+/// Localiza la imagen de comparativa de un modelo (las mismas vistas previas
+/// que muestra el selector de la interfaz original en `desktop/public/models`).
+pub fn ruta_previa(archivo: &str) -> Option<PathBuf> {
+    let exe_dir = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(|d| d.to_path_buf()));
+
+    let candidatos: Vec<PathBuf> = [
+        Some(PathBuf::from("desktop/public/models")),
+        Some(PathBuf::from("public/models")),
+        exe_dir.as_ref().map(|d| d.join("../../../desktop/public/models")),
+        exe_dir.as_ref().map(|d| d.join("../../../../desktop/public/models")),
+    ]
+    .into_iter()
+    .flatten()
+    .map(|base| base.join(archivo))
+    .collect();
+
+    candidatos.into_iter().find(|ruta| ruta.exists())
+}
+
 /// Motor de un modelo, para las etiquetas de la interfaz.
 pub fn motor_de(modelo: &Modelo) -> Option<Engine> {
     modelo.motor
