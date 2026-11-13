@@ -44,7 +44,11 @@ fn main() {
         runtime.block_on(async { std::future::pending::<()>().await });
     });
 
-    gpui_kit::application().run(move |cx| {
+    gpui_kit::application()
+        // Los iconos de Lucide que usa la interfaz actual (folder, settings,
+        // clock, maximize-2...) vienen con GPUI Kit.
+        .with_assets(gpui_kit::assets::AllAssets)
+        .run(move |cx| {
         gpui_kit::init(cx);
         theme::aplicar(cx);
 
@@ -64,5 +68,5 @@ fn main() {
             cx.new(|_| PrismaApp::new(handle.clone()))
         })
         .expect("no se pudo abrir la ventana");
-    });
+        });
 }

@@ -6,6 +6,7 @@
 
 use std::path::PathBuf;
 
+use gpui_kit::assets::IconName;
 use gpui_kit::component::scroll::ScrollableElement;
 use gpui_kit::*;
 use gpui_kit::{Context, Entity, MouseButton, StatefulInteractiveElement};
@@ -141,7 +142,8 @@ fn tarjeta() -> gpui::Div {
         .flex_col()
         .gap_2()
         .p_3()
-        .rounded_md()
+        .items_start()
+        .rounded(px(12.0))
         .border_1()
         .border_color(theme::borde())
         .bg(theme::hex(theme::BG_SURFACE_ELEVATED))
@@ -186,6 +188,23 @@ fn chip(texto: &str, color: u32) -> gpui::Div {
         .py(px(2.0))
         .bg(theme::hexa(color, 0.15))
         .text_color(theme::hex(color))
+        .child(texto.to_string())
+}
+
+/// Píldora con icono, como las que llevan icono en la interfaz original.
+fn chip_con_icon(icon: IconName, texto: &str, color: u32) -> gpui::Div {
+    div()
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap_1()
+        .text_size(px(11.0))
+        .rounded(px(4.0))
+        .px_2()
+        .py(px(2.0))
+        .bg(theme::hexa(color, 0.15))
+        .text_color(theme::hex(color))
+        .child(icon)
         .child(texto.to_string())
 }
 
@@ -332,7 +351,7 @@ impl PrismaApp {
                                 "Sin Motor"
                             }),
                     )
-                    .child(chip(&corto, theme::ACCENT_CYAN)),
+                    .child(chip_con_icon(IconName::Cpu, &corto, theme::ACCENT_CYAN)),
             )
     }
 }
@@ -364,7 +383,7 @@ impl PrismaApp {
                         .w_full()
                         .px_3()
                         .py_2()
-                        .rounded_md()
+                        .rounded(px(8.0))
                         .border_1()
                         .border_color(theme::borde())
                         .bg(theme::hex(theme::BG_SURFACE))
@@ -384,9 +403,14 @@ impl PrismaApp {
                         })
                         .child(
                             div()
+                                .flex()
+                                .flex_row()
+                                .items_center()
+                                .gap_2()
                                 .text_size(px(13.0))
                                 .font_weight(gpui::FontWeight::SEMIBOLD)
                                 .text_color(theme::hex(theme::TEXT_MAIN))
+                                .child(IconName::FileImage)
                                 .child(nombre),
                         )
                         .child(texto_secundario("PNG, JPG, WEBP compatible")),
@@ -410,7 +434,7 @@ impl PrismaApp {
                         .w_full()
                         .px_3()
                         .py_2()
-                        .rounded_md()
+                        .rounded(px(8.0))
                         .border_1()
                         .border_color(theme::borde())
                         .bg(theme::hex(theme::BG_SURFACE))
@@ -424,10 +448,27 @@ impl PrismaApp {
                         })
                         .child(
                             div()
-                                .text_size(px(12.5))
-                                .font_weight(gpui::FontWeight::BOLD)
-                                .text_color(theme::hex(theme::TEXT_MAIN))
-                                .child(modelo.nombre),
+                                .flex()
+                                .flex_row()
+                                .items_center()
+                                .gap_2()
+                                .w_full()
+                                .child(
+                                    div()
+                                        .text_size(px(12.5))
+                                        .font_weight(gpui::FontWeight::BOLD)
+                                        .text_color(theme::hex(theme::TEXT_MAIN))
+                                        .child(modelo.nombre),
+                                )
+                                // Chevron, como en el selector de la interfaz original.
+                                .child(
+                                    div()
+                                        .flex()
+                                        .flex_1()
+                                        .justify_end()
+                                        .text_color(theme::hex(theme::TEXT_DIM))
+                                        .child(IconName::ChevronRight),
+                                ),
                         )
                         .child(texto_secundario(modelo.descripcion)),
                 )
@@ -439,9 +480,14 @@ impl PrismaApp {
                         .justify_between()
                         .child(
                             div()
+                                .flex()
+                                .flex_row()
+                                .items_center()
+                                .gap_1()
                                 .text_size(px(11.5))
                                 .font_weight(gpui::FontWeight::SEMIBOLD)
                                 .text_color(theme::hex(theme::TEXT_MUTED))
+                                .child(IconName::Maximize2)
                                 .child("Escala de imagen:"),
                         )
                         .child(chip(&format!("{}x", self.escala), theme::PRIMARY)),
@@ -474,7 +520,7 @@ impl PrismaApp {
                         .w_full()
                         .px_3()
                         .py_2()
-                        .rounded_md()
+                        .rounded(px(8.0))
                         .border_1()
                         .border_color(theme::borde())
                         .bg(theme::hex(theme::BG_SURFACE))
@@ -491,8 +537,13 @@ impl PrismaApp {
                         })
                         .child(
                             div()
+                                .flex()
+                                .flex_row()
+                                .items_center()
+                                .gap_2()
                                 .text_size(px(11.5))
                                 .text_color(theme::hex(theme::TEXT_MAIN))
+                                .child(IconName::FolderOpen)
                                 .child(carpeta),
                         ),
                 )
@@ -514,7 +565,7 @@ impl PrismaApp {
                         .flex_row()
                         .items_center()
                         .gap_2()
-                        .rounded_md()
+                        .rounded(px(8.0))
                         .px_3()
                         .py_2()
                         .bg(theme::hex(theme::BG_SURFACE))
@@ -554,7 +605,7 @@ impl PrismaApp {
                         .justify_center()
                         .min_h(px(48.0))
                         .w_full()
-                        .rounded_md()
+                        .rounded(px(12.0))
                         .px_4()
                         .bg(if habilitado {
                             theme::hex(theme::PRIMARY)
@@ -575,13 +626,20 @@ impl PrismaApp {
                         })
                         .child(
                             div()
+                                .flex()
+                                .flex_row()
+                                .items_center()
+                                .gap_2()
                                 .text_size(px(14.0))
                                 .font_weight(gpui::FontWeight::BOLD)
                                 .text_color(rgb(0xffffff))
-                                .child(if procesando {
-                                    "Inferencia en GPU...".to_string()
+                                .children(if procesando {
+                                    vec![
+                                        IconName::Sparkles.into_any_element(),
+                                        "Inferencia en GPU...".to_string().into_any_element(),
+                                    ]
                                 } else {
-                                    format!("Upscayl! 🚀 ({escala}x)")
+                                    vec![format!("Upscayl! 🚀 ({escala}x)").into_any_element()]
                                 }),
                         ),
                 )
@@ -623,7 +681,7 @@ impl PrismaApp {
                     .justify_center()
                     .min_h(px(36.0))
                     .px_2()
-                    .rounded_md()
+                    .rounded(px(8.0))
                     .border_1()
                     .border_color(if activo {
                         theme::hex(theme::PRIMARY)
@@ -694,7 +752,7 @@ impl PrismaApp {
             .gap_2()
             .mb_2()
             .p_3()
-            .rounded_md()
+            .rounded(px(8.0))
             .border_1()
             .border_color(theme::hexa(theme::ACCENT_ROSE, 0.5))
             .bg(theme::hexa(theme::ACCENT_ROSE, 0.12))
@@ -713,7 +771,7 @@ impl PrismaApp {
             .flex()
             .items_center()
             .justify_center()
-            .rounded_xl()
+            .rounded(px(24.0))
             .border_2()
             .border_color(theme::hexa(0xffffff, 0.12))
             .bg(theme::hex(theme::BG_SURFACE))
@@ -723,6 +781,21 @@ impl PrismaApp {
                     .flex_col()
                     .items_center()
                     .gap_2()
+                    // Burbuja con el icono de subida, como en la zona original.
+                    .child(
+                        div()
+                            .size(px(64.0))
+                            .rounded_full()
+                            .bg(theme::hexa(theme::PRIMARY, 0.12))
+                            .border_1()
+                            .border_color(theme::hexa(theme::PRIMARY, 0.35))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .text_size(px(28.0))
+                            .text_color(theme::hex(theme::PRIMARY))
+                            .child(IconName::Upload),
+                    )
                     .child(
                         div()
                             .text_size(px(20.0))
@@ -871,7 +944,7 @@ impl PrismaApp {
                     .relative()
                     .flex_1()
                     .min_h_0()
-                    .rounded_md()
+                    .rounded(px(8.0))
                     .overflow_hidden()
                     .bg(theme::hex(0x06080d))
                     .child(base)
@@ -895,17 +968,23 @@ impl PrismaApp {
             .h(px(48.0))
             .flex_shrink_0()
             .px_4()
-            .rounded_md()
+            .rounded(px(12.0))
             .border_1()
             .border_color(theme::borde())
             .bg(theme::hex(theme::BG_SURFACE))
-            .child(chip(&format!("{w}×{h} px"), theme::TEXT_MUTED))
+            .overflow_hidden()
+            .child(chip_con_icon(
+                IconName::Maximize2,
+                &format!("{w}×{h} px"),
+                theme::TEXT_MUTED,
+            ))
             .child(chip(
                 &format!("{escala}x • {}", self.modelo.nombre),
                 theme::ACCENT_EMERALD,
             ))
             .child(match &self.resultado {
-                Some(resultado) => chip(
+                Some(resultado) => chip_con_icon(
+                    IconName::Clock,
                     &format!("{:.2}s en GPU", resultado.duracion_seg),
                     theme::ACCENT_CYAN,
                 ),
@@ -916,9 +995,18 @@ impl PrismaApp {
             })
             .child(div().flex_1())
             .child(
+                // La ruta se recorta: en la interfaz original cabía en 500 px con
+                // tipografía monoespaciada y se truncaba en el borde.
                 div()
-                    .text_size(px(12.0))
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap_2()
+                    .min_w_0()
+                    .max_w(px(500.0))
+                    .text_size(px(11.0))
                     .text_color(theme::hex(theme::TEXT_MUTED))
+                    .truncate()
                     .child(match &self.resultado {
                         Some(resultado) => {
                             format!("Guardado en: {}", resultado.ruta_salida.display())
@@ -945,7 +1033,7 @@ impl PrismaApp {
                     .w(px(680.0))
                     .max_h(px(620.0))
                     .p_5()
-                    .rounded_lg()
+                    .rounded(px(16.0))
                     .border_1()
                     .border_color(theme::borde())
                     .bg(theme::hex(0x101524))
@@ -956,7 +1044,14 @@ impl PrismaApp {
                             .text_color(theme::hex(theme::TEXT_MAIN))
                             .child("Seleccionar motor o modelo"),
                     )
-                    .children(MODELOS_BASE.iter().map(|modelo| {
+                    .child(
+                        // La lista de modelos tiene su propio desplazamiento:
+                        // el diálogo no crece más allá de su altura máxima.
+                        div()
+                            .flex_1()
+                            .min_h_0()
+                            .overflow_y_scrollbar()
+                            .children(MODELOS_BASE.iter().map(|modelo| {
                         let entidad = entidad.clone();
                         let seleccionado = modelo.id == self.modelo.id;
                         div()
@@ -965,7 +1060,7 @@ impl PrismaApp {
                             .items_center()
                             .gap_3()
                             .p_3()
-                            .rounded_md()
+                            .rounded(px(12.0))
                             .border_1()
                             .border_color(if seleccionado {
                                 theme::hex(theme::PRIMARY)
@@ -1035,6 +1130,10 @@ impl PrismaApp {
                             )
                             .child(
                                 div()
+                                    .flex()
+                                    .flex_row()
+                                    .items_center()
+                                    .gap_1()
                                     .text_size(px(11.0))
                                     .font_weight(gpui::FontWeight::SEMIBOLD)
                                     .text_color(if seleccionado {
@@ -1042,13 +1141,17 @@ impl PrismaApp {
                                     } else {
                                         theme::hexa(theme::TEXT_MAIN, 0.0)
                                     })
-                                    .child(if seleccionado {
-                                        "Seleccionado"
+                                    .children(if seleccionado {
+                                        vec![
+                                            IconName::Check.into_any_element(),
+                                            "Seleccionado".to_string().into_any_element(),
+                                        ]
                                     } else {
-                                        ""
+                                        vec![]
                                     }),
                             )
-                    }))
+                    })),
+                    )
                     .child(
                         div()
                             .text_size(px(13.0))
