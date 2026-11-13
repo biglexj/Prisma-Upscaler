@@ -124,3 +124,41 @@ Prisma Upscaler - prueba GPUI
 ## 4. Aprobación
 
 Pendiente de la decisión del usuario sobre la migración de la interfaz.
+
+## 4. Migración del flujo principal a GPUI
+
+### 4.1 Partes migradas
+
+| Parte | Origen | Estado |
+|---|---|---|
+| Cabecera (marca, DEV, versión, estado del motor y GPU) | `components/Header.tsx` | Migrada |
+| Panel de pasos (PASO 1 a PASO 4) | `components/Sidebar.tsx` | Migrada |
+| Zona de selección inicial | `components/DropZone.tsx` | Migrada |
+| Selector de motor y modelo | `components/ModelSelectModal.tsx` | Migrada (7 modelos base) |
+| Escalado real del motor | `upscale_local_native` de Tauri | Migrada, reutiliza el crate `processing` |
+| Comparador antes/después con divisor arrastrable | `components/ImageComparator.tsx` | Migrada |
+| Aviso de error de la inferencia | `App.tsx` (modal de error) | Migrada (aviso en línea) |
+
+### 4.2 Tema
+
+Los tokens del tema oscuro (`--bg-base #0b0f19`, `--primary #6366f1`, `--accent-cyan #06b6d4`, radios 8/12/16/24, tipografía 14 px de base) se portan a los tokens semánticos de `gpui-base` y `gpui-component`.
+
+### 4.3 Fallo del motor NCNN en esta máquina
+
+El motor NCNN Vulkan arranca y detecta la Radeon 780M, pero falla al reservar memoria de dispositivo:
+
+```
+[0 AMD Radeon 780M Graphics] fp16-p/s/a=1/1/1
+vkAllocateMemory failed -2
+```
+
+El fallo es idéntico con `ultrasharp`, `realesrgan-x4plus` y `realesrgan-x4plus-anime`, y con losmos de tesela 32, 64 y 128: no depende del modelo ni del tamaño, sino de la memoria Vulkan disponible en la GPU integrada.
+
+**Vía que sí funciona en esta máquina: AMD FidelityFX FSR 1**, un shader de `processing` sobre wgpu (Vulkan/DX12), verificado con una inferencia real:
+
+```
+adaptadores: ["AMD Radeon 780M Graphics (Vulkan)", "AMD Radeon 780M Graphics (Dx12)", ...]
+FSR1 OK -> fsr1.png en AMD Radeon 780M Graphics (Vulkan)
+```
+
+La interfaz_gpuI ejecuta el motor correcto según el modelo elegido: NCNN para los modelos de IA y el shader correspondiente para NIS y FSR 1. El error de la inferencia se muestra en la interfaz en lugar de fallar en silencio.

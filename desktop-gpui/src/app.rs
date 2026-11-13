@@ -1,0 +1,1060 @@
+//! Interfaz de Prisma Upscaler en GPUI.
+//!
+//! Migración de las partes que constituyen el flujo principal de la GUI actual
+//! (`desktop/src`): cabecera, panel de pasos, selección de imagen, elección de
+//! motor y escala, ejecución real del motor y comparador antes/después.
+
+use std::path::PathBuf;
+
+use gpui_kit::component::scroll::ScrollableElement;
+use gpui_kit::*;
+use gpui_kit::{Context, Entity, MouseButton, StatefulInteractiveElement};
+
+use crate::dialogo;
+use crate::engine;
+use crate::models::{self, Modelo, MODELOS_BASE};
+use crate::theme;
+
+const VERSION_APP: &str = "1.0.2";
+
+/// Estado de la aplicación. Equivale al conjunto de `useState` de `App.tsx`.
+pub struct PrismaApp {
+    /// Imagen de origen seleccionada.
+    pub imagen: Option<PathBuf>,
+    /// Dimensiones naturales de la imagen de origen.
+    pub dimensiones: Option<(u32, u32)>,
+    /// Resultado de la última inferencia.
+    pub resultado: Option<engine::Resultado>,
+    /// Motor o modelo seleccionado.
+    pub modelo: &'static Modelo,
+    /// Escala elegida.
+    pub escala: u32,
+    /// Carpeta de salida personalizada.
+    pub carpeta: Option<PathBuf>,
+    /// `true` mientras se ejecuta la inferencia.
+    pub procesando: bool,
+    /// Último error de la interfaz.
+    pub error: Option<String>,
+    /// Posición del comparador, de 0 a 1.
+    pub slider: f32,
+    /// `true` mientras se arrastra el divisor del comparador.
+    pub arrastrando: bool,
+    /// `true` con el selector de modelos abierto.
+    pub modal_modelos: bool,
+    /// Adaptadores GPU detectados.
+    pub adaptadores: Vec<String>,
+    /// `true` si el motor NCNN está instalado.
+    pub motor_instalado: bool,
+    /// Runtime de Tokio para las inferencias en segundo plano.
+    pub runtime: tokio::runtime::Handle,
+}
+
+impl PrismaApp {
+    pub fn new(runtime: tokio::runtime::Handle) -> Self {
+        Self {
+            imagen: None,
+            dimensiones: None,
+            resultado: None,
+            modelo: models::modelo_por_defecto(),
+            escala: 4,
+            carpeta: None,
+            procesando: false,
+            error: None,
+            slider: 0.5,
+            arrastrando: false,
+            modal_modelos: false,
+            adaptadores: engine::adaptadores(),
+            motor_instalado: engine::motor_instalado(),
+            runtime,
+        }
+    }
+
+    /// Fija el modelo seleccionado y ajusta la escala a las soportadas.
+    fn elegir_modelo(&mut self, modelo: &'static Modelo) {
+        self.modelo = modelo;
+        if !modelo.escalas.contains(&self.escala) {
+            self.escala = modelo.escalas[0];
+        }
+    }
+
+    /// Carga la imagen elegida y descarta el resultado anterior.
+    fn cargar_imagen(&mut self, ruta: PathBuf) {
+        self.imagen = Some(ruta);
+        self.resultado = None;
+        self.error = None;
+        self.slider = 0.5;
+        self.dimensiones = self
+            .imagen
+            .as_ref()
+            .and_then(|ruta| image::image_dimensions(ruta).ok());
+    }
+
+    /// Lanza la inferencia real en segundo plano.
+    fn ejecutar(&mut self, cx: &mut Context<Self>) {
+        if self.procesando {
+            return;
+        }
+        let Some(entrada) = self.imagen.clone() else {
+            self.error = Some("Selecciona una imagen antes de ejecutar el escalado.".into());
+            return;
+        };
+
+        self.procesando = true;
+        self.error = None;
+
+        let modelo = self.modelo;
+        let escala = self.escala;
+        let carpeta = self.carpeta.clone();
+        let runtime = self.runtime.clone();
+
+        cx.spawn(async move |this, cx| {
+            let salida = runtime
+                .spawn(async move {
+                    engine::escalar(&entrada, carpeta.as_deref(), modelo, escala).await
+                })
+                .await;
+
+            this.update(cx, |this, cx| {
+                this.procesando = false;
+                match salida {
+                    Ok(Ok(resultado)) => {
+                        this.resultado = Some(resultado);
+                        this.error = None;
+                    }
+                    Ok(Err(error)) => this.error = Some(error),
+                    Err(error) => this.error = Some(format!("La inferencia se interrumpió: {error}")),
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+}
+
+// --- Utilidades de estilo ----------------------------------------------------
+
+/// Tarjeta del panel lateral, equivalente a `.step-card`.
+fn tarjeta() -> gpui::Div {
+    div()
+        .flex()
+        .flex_col()
+        .gap_2()
+        .p_3()
+        .rounded_md()
+        .border_1()
+        .border_color(theme::borde())
+        .bg(theme::hex(theme::BG_SURFACE_ELEVATED))
+}
+
+/// Etiqueta de paso, equivalente a `.step-badge`.
+fn badge_paso(texto: &str) -> gpui::Div {
+    div()
+        .text_size(px(11.0))
+        .font_weight(gpui::FontWeight::BOLD)
+        .rounded(px(4.0))
+        .px_2()
+        .py(px(2.0))
+        .bg(theme::hexa(theme::PRIMARY, 0.18))
+        .text_color(theme::hex(theme::TEXT_MUTED))
+        .child(texto.to_uppercase())
+}
+
+/// Título de paso, equivalente a `.step-title`.
+fn titulo_paso(texto: &str) -> gpui::Div {
+    div()
+        .text_size(px(13.0))
+        .font_weight(gpui::FontWeight::SEMIBOLD)
+        .text_color(theme::hex(theme::TEXT_MAIN))
+        .child(texto.to_string())
+}
+
+/// Texto secundario, equivalente a `.sub-text`.
+fn texto_secundario(texto: &str) -> gpui::Div {
+    div()
+        .text_size(px(11.0))
+        .text_color(theme::hex(theme::TEXT_DIM))
+        .child(texto.to_string())
+}
+
+/// Píldora de estado, equivalente a `.status-chip`.
+fn chip(texto: &str, color: u32) -> gpui::Div {
+    div()
+        .text_size(px(11.0))
+        .rounded(px(4.0))
+        .px_2()
+        .py(px(2.0))
+        .bg(theme::hexa(color, 0.15))
+        .text_color(theme::hex(color))
+        .child(texto.to_string())
+}
+
+impl Render for PrismaApp {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let entidad = cx.entity();
+        let tamano = window.viewport_size();
+
+        let contenido = div()
+            .flex()
+            .flex_col()
+            .size_full()
+            .bg(theme::hex(theme::BG_BASE))
+            .text_color(theme::hex(theme::TEXT_MAIN))
+            .child(self.cabecera())
+            .child(
+                div()
+                    .flex()
+                    .flex_1()
+                    .min_h_0()
+                    .child(self.barra_lateral(&entidad))
+                    .child(self.area_principal(&entidad, tamano)),
+            );
+
+        if self.modal_modelos {
+            return div()
+                .relative()
+                .size_full()
+                .child(contenido)
+                .child(self.modal(&entidad));
+        }
+
+        contenido
+    }
+}
+
+// --- Cabecera ----------------------------------------------------------------
+
+impl PrismaApp {
+    /// Cabecera de la aplicación, equivalente a `components/Header.tsx`.
+    fn cabecera(&self) -> impl IntoElement {
+        let gpu = self
+            .adaptadores
+            .first()
+            .cloned()
+            .unwrap_or_else(|| "Sin GPU".to_string());
+        let corto = gpu
+            .split(" (")
+            .next()
+            .unwrap_or(&gpu)
+            .to_string();
+
+        div()
+            .flex()
+            .flex_row()
+            .items_center()
+            .h(px(theme::ALTO_CABECERA))
+            .px_5()
+            .flex_shrink_0()
+            .border_b_1()
+            .border_color(theme::borde())
+            .bg(theme::hex(theme::BG_SURFACE))
+            .child(
+                // Marca
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap_2()
+                    .child(
+                        div()
+                            .text_size(px(15.0))
+                            .font_weight(gpui::FontWeight::EXTRA_BOLD)
+                            .text_color(theme::hex(theme::TEXT_MAIN))
+                            .child("PRISMA"),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(13.0))
+                            .font_weight(gpui::FontWeight::BOLD)
+                            .text_color(theme::hex(theme::ACCENT_CYAN))
+                            .child("UPSCALER"),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(10.0))
+                            .font_weight(gpui::FontWeight::EXTRA_BOLD)
+                            .rounded(px(4.0))
+                            .px_2()
+                            .py(px(2.0))
+                            .bg(theme::hexa(theme::ACCENT_AMBER, 0.25))
+                            .text_color(theme::hex(theme::ACCENT_AMBER))
+                            .child("DEV"),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(10.0))
+                            .font_weight(gpui::FontWeight::SEMIBOLD)
+                            .rounded_full()
+                            .px_2()
+                            .py(px(2.0))
+                            .bg(theme::hex(theme::BG_SURFACE_ELEVATED))
+                            .text_color(theme::hex(theme::TEXT_MUTED))
+                            .child(format!("v{VERSION_APP}")),
+                    ),
+            )
+            .child(
+                // Subtítulo
+                div()
+                    .text_size(px(11.0))
+                    .text_color(theme::hex(theme::TEXT_DIM))
+                    .child("Escalado espacial y neuronal"),
+            )
+            .child(div().flex_1())
+            // Estado del motor
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap_2()
+                    .rounded_full()
+                    .px_3()
+                    .py_1()
+                    .bg(theme::hex(theme::BG_SURFACE_ELEVATED))
+                    .child(
+                        div()
+                            .size(px(7.0))
+                            .rounded_full()
+                            .bg(theme::hex(if self.motor_instalado {
+                                theme::ACCENT_EMERALD
+                            } else {
+                                theme::ACCENT_ROSE
+                            })),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(12.0))
+                            .font_weight(gpui::FontWeight::MEDIUM)
+                            .text_color(theme::hex(theme::TEXT_MAIN))
+                            .child(if self.motor_instalado {
+                                "Motor Local"
+                            } else {
+                                "Sin Motor"
+                            }),
+                    )
+                    .child(chip(&corto, theme::ACCENT_CYAN)),
+            )
+    }
+}
+
+// --- Panel lateral -----------------------------------------------------------
+
+impl PrismaApp {
+    /// Panel de pasos, equivalente a `components/Sidebar.tsx`.
+    fn barra_lateral(&mut self, entidad: &Entity<PrismaApp>) -> impl IntoElement {
+        let paso1 = {
+            let entidad = entidad.clone();
+            let nombre = self
+                .imagen
+                .as_ref()
+                .and_then(|ruta| ruta.file_name())
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_else(|| "Seleccionar imagen".to_string());
+
+            tarjeta()
+                .child(badge_paso("Paso 1"))
+                .child(titulo_paso("Seleccionar imagen"))
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .items_start()
+                        .gap_1()
+                        .min_h(px(50.0))
+                        .w_full()
+                        .px_3()
+                        .py_2()
+                        .rounded_md()
+                        .border_1()
+                        .border_color(theme::borde())
+                        .bg(theme::hex(theme::BG_SURFACE))
+                        .cursor(gpui_kit::CursorStyle::PointingHand)
+                        .id("paso1-seleccionar")
+                        .on_click(move |_, _, cx| {
+                            let ruta = dialogo::elegir_archivo(
+                                "Seleccionar imagen",
+                                Some(("Imágenes", &["png", "jpg", "jpeg", "webp"])),
+                            );
+                            if let Some(ruta) = ruta {
+                                entidad.update(cx, |this, cx| {
+                                    this.cargar_imagen(ruta);
+                                    cx.notify();
+                                });
+                            }
+                        })
+                        .child(
+                            div()
+                                .text_size(px(13.0))
+                                .font_weight(gpui::FontWeight::SEMIBOLD)
+                                .text_color(theme::hex(theme::TEXT_MAIN))
+                                .child(nombre),
+                        )
+                        .child(texto_secundario("PNG, JPG, WEBP compatible")),
+                )
+        };
+
+        let paso2 = {
+            let entidad_modelo = entidad.clone();
+            let modelo = self.modelo;
+
+            tarjeta()
+                .child(badge_paso("Paso 2"))
+                .child(titulo_paso("Motor de procesamiento"))
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .items_start()
+                        .gap_1()
+                        .min_h(px(52.0))
+                        .w_full()
+                        .px_3()
+                        .py_2()
+                        .rounded_md()
+                        .border_1()
+                        .border_color(theme::borde())
+                        .bg(theme::hex(theme::BG_SURFACE))
+                        .cursor(gpui_kit::CursorStyle::PointingHand)
+                        .id("paso2-motor")
+                        .on_click(move |_, _, cx| {
+                            entidad_modelo.update(cx, |this, cx| {
+                                this.modal_modelos = true;
+                                cx.notify();
+                            });
+                        })
+                        .child(
+                            div()
+                                .text_size(px(12.5))
+                                .font_weight(gpui::FontWeight::BOLD)
+                                .text_color(theme::hex(theme::TEXT_MAIN))
+                                .child(modelo.nombre),
+                        )
+                        .child(texto_secundario(modelo.descripcion)),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .justify_between()
+                        .child(
+                            div()
+                                .text_size(px(11.5))
+                                .font_weight(gpui::FontWeight::SEMIBOLD)
+                                .text_color(theme::hex(theme::TEXT_MUTED))
+                                .child("Escala de imagen:"),
+                        )
+                        .child(chip(&format!("{}x", self.escala), theme::PRIMARY)),
+                )
+                .child(self.selector_escala(&entidad))
+        };
+
+        let paso3 = {
+            let entidad = entidad.clone();
+            let carpeta = self
+                .carpeta
+                .as_ref()
+                .map(|c| {
+                    c.file_name()
+                        .map(|n| n.to_string_lossy().into_owned())
+                        .unwrap_or_else(|| c.to_string_lossy().into_owned())
+                })
+                .unwrap_or_else(|| "Misma carpeta (Predeterminada)".to_string());
+
+            tarjeta()
+                .child(badge_paso("Paso 3"))
+                .child(titulo_paso("Carpeta de salida"))
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .items_start()
+                        .gap_1()
+                        .min_h(px(44.0))
+                        .w_full()
+                        .px_3()
+                        .py_2()
+                        .rounded_md()
+                        .border_1()
+                        .border_color(theme::borde())
+                        .bg(theme::hex(theme::BG_SURFACE))
+                        .cursor(gpui_kit::CursorStyle::PointingHand)
+                        .id("paso3-salida")
+                        .on_click(move |_, _, cx| {
+                            let elegida = dialogo::elegir_carpeta("Carpeta de salida");
+                            if let Some(elegida) = elegida {
+                                entidad.update(cx, |this, cx| {
+                                    this.carpeta = Some(elegida);
+                                    cx.notify();
+                                });
+                            }
+                        })
+                        .child(
+                            div()
+                                .text_size(px(11.5))
+                                .text_color(theme::hex(theme::TEXT_MAIN))
+                                .child(carpeta),
+                        ),
+                )
+        };
+
+        let paso4 = {
+            let entidad = entidad.clone();
+            let (w, h) = self.dimensiones.unwrap_or((0, 0));
+            let escala = self.escala;
+            let habilitado = self.imagen.is_some() && !self.procesando;
+            let procesando = self.procesando;
+
+            tarjeta()
+                .child(badge_paso("Paso 4"))
+                .child(titulo_paso("Ejecutar escalado"))
+                .child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap_2()
+                        .rounded_md()
+                        .px_3()
+                        .py_2()
+                        .bg(theme::hex(theme::BG_SURFACE))
+                        .child(
+                            div()
+                                .text_size(px(10.5))
+                                .font_weight(gpui::FontWeight::SEMIBOLD)
+                                .text_color(theme::hex(theme::TEXT_DIM))
+                                .child("AUMENTAR DESDE:"),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(12.0))
+                                .font_weight(gpui::FontWeight::BOLD)
+                                .text_color(theme::hex(theme::TEXT_MAIN))
+                                .child(format!("{w}×{h}")),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(12.0))
+                                .text_color(theme::hex(0x38bdf8))
+                                .child("➔"),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(12.0))
+                                .font_weight(gpui::FontWeight::BOLD)
+                                .text_color(theme::hex(0x38bdf8))
+                                .child(format!("{}×{}", w * escala, h * escala)),
+                        ),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .justify_center()
+                        .min_h(px(48.0))
+                        .w_full()
+                        .rounded_md()
+                        .px_4()
+                        .bg(if habilitado {
+                            theme::hex(theme::PRIMARY)
+                        } else {
+                            theme::hexa(theme::PRIMARY, 0.35)
+                        })
+                        .cursor(if habilitado {
+                            gpui_kit::CursorStyle::PointingHand
+                        } else {
+                            gpui_kit::CursorStyle::Arrow
+                        })
+                        .id("paso4-ejecutar")
+                        .on_click(move |_, _, cx| {
+                            entidad.update(cx, |this, cx| {
+                                this.ejecutar(cx);
+                                cx.notify();
+                            });
+                        })
+                        .child(
+                            div()
+                                .text_size(px(14.0))
+                                .font_weight(gpui::FontWeight::BOLD)
+                                .text_color(rgb(0xffffff))
+                                .child(if procesando {
+                                    "Inferencia en GPU...".to_string()
+                                } else {
+                                    format!("Upscayl! 🚀 ({escala}x)")
+                                }),
+                        ),
+                )
+        };
+
+        div()
+            .flex()
+            .flex_col()
+            .w(px(theme::ANCHO_BARRA))
+            .flex_shrink_0()
+            .gap_3()
+            .p(px(12.0))
+            .border_r_1()
+            .border_color(theme::borde())
+            .bg(theme::hex(theme::BG_SURFACE))
+            .overflow_y_scrollbar()
+            .child(paso1)
+            .child(paso2)
+            .child(paso3)
+            .child(paso4)
+    }
+
+    /// Selector de escala, equivalente a `.scale-btn`.
+    fn selector_escala(&mut self, entidad: &Entity<PrismaApp>) -> impl IntoElement {
+        let escalas = self.modelo.escalas;
+
+        div()
+            .flex()
+            .flex_row()
+            .gap_2()
+            .children(escalas.iter().map(|escala| {
+                let entidad = entidad.clone();
+                let escala = *escala;
+                let activo = escala == self.escala;
+                div()
+                    .flex()
+                    .flex_1()
+                    .items_center()
+                    .justify_center()
+                    .min_h(px(36.0))
+                    .px_2()
+                    .rounded_md()
+                    .border_1()
+                    .border_color(if activo {
+                        theme::hex(theme::PRIMARY)
+                    } else {
+                        theme::borde()
+                    })
+                    .bg(if activo {
+                        theme::hexa(theme::PRIMARY, 0.18)
+                    } else {
+                        theme::hex(theme::BG_SURFACE)
+                    })
+                    .cursor(gpui_kit::CursorStyle::PointingHand)
+                    .id(format!("escala-{escala}"))
+                    .on_click(move |_, _, cx| {
+                        entidad.update(cx, |this, cx| {
+                            this.escala = escala;
+                            cx.notify();
+                        });
+                    })
+                    .child(
+                        div()
+                            .text_size(px(12.5))
+                            .font_weight(gpui::FontWeight::BOLD)
+                            .text_color(if activo {
+                                theme::hex(theme::TEXT_MAIN)
+                            } else {
+                                theme::hex(theme::TEXT_MUTED)
+                            })
+                            .child(format!("{escala}x")),
+                    )
+            }))
+    }
+}
+
+// --- Área principal ----------------------------------------------------------
+
+impl PrismaApp {
+    /// Área de trabajo: zona de selección o comparador.
+    fn area_principal(
+        &mut self,
+        entidad: &Entity<PrismaApp>,
+        tamano: gpui_kit::Size<gpui_kit::Pixels>,
+    ) -> impl IntoElement {
+        let area = div()
+            .flex_1()
+            .min_w_0()
+            .p(px(theme::RELLENO))
+            .flex()
+            .flex_col();
+
+        if self.imagen.is_none() {
+            return area.child(self.zona_seleccion());
+        }
+
+        area.child(self.aviso_error()).child(self.comparador(entidad, tamano))
+    }
+
+    /// Aviso de error de la última inferencia.
+    fn aviso_error(&self) -> impl IntoElement {
+        let Some(error) = &self.error else {
+            return div();
+        };
+
+        div()
+            .flex()
+            .flex_row()
+            .items_start()
+            .gap_2()
+            .mb_2()
+            .p_3()
+            .rounded_md()
+            .border_1()
+            .border_color(theme::hexa(theme::ACCENT_ROSE, 0.5))
+            .bg(theme::hexa(theme::ACCENT_ROSE, 0.12))
+            .child(
+                div()
+                    .text_size(px(12.0))
+                    .text_color(theme::hex(theme::ACCENT_ROSE))
+                    .child(format!("Error durante el escalado: {error}")),
+            )
+    }
+
+    /// Zona de selección inicial, equivalente a `components/DropZone.tsx`.
+    fn zona_seleccion(&self) -> impl IntoElement {
+        div()
+            .flex_1()
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded_xl()
+            .border_2()
+            .border_color(theme::hexa(0xffffff, 0.12))
+            .bg(theme::hex(theme::BG_SURFACE))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .gap_2()
+                    .child(
+                        div()
+                            .text_size(px(20.0))
+                            .font_weight(gpui::FontWeight::BOLD)
+                            .text_color(theme::hex(theme::TEXT_MAIN))
+                            .child("Selecciona una imagen"),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(13.0))
+                            .text_color(theme::hex(theme::TEXT_MUTED))
+                            .child("Selecciona o arrastra y suelta una imagen PNG, JPG, JPEG o WEBP."),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_row()
+                            .gap_2()
+                            .child(chip("Presiona Ctrl+V para pegar", theme::TEXT_DIM))
+                            .child(chip("Hasta 100 MB", theme::TEXT_DIM))
+                            .child(chip("GPU Vulkan Local", theme::ACCENT_CYAN)),
+                    ),
+            )
+    }
+
+    /// Comparador antes/después, equivalente a `components/ImageComparator.tsx`.
+    fn comparador(
+        &mut self,
+        entidad: &Entity<PrismaApp>,
+        tamano: gpui_kit::Size<gpui_kit::Pixels>,
+    ) -> impl IntoElement {
+        let original = self.imagen.clone().unwrap();
+        let mejorada = self.resultado.as_ref().map(|r| r.ruta_salida.clone());
+
+        // El área visible del visor: el panel lateral y el relleno son fijos.
+        let x0 = px(theme::ANCHO_BARRA + theme::RELLENO);
+        let ancho = (tamano.width - x0 - px(theme::RELLENO)).max(px(1.0));
+        let alto = (tamano.height - px(theme::ALTO_CABECERA + theme::RELLENO * 2.0)).max(px(1.0));
+        let porcentaje = self.slider.clamp(0.0, 1.0);
+        let ancho_cortado = ancho * porcentaje;
+
+        // Capa base: el original a tamaño completo.
+        let base = div()
+            .absolute()
+            .inset_0()
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(img(original).w(ancho).h(alto));
+
+        // Capa recortada: la versión mejorada, revelada hasta el divisor.
+        let mut recortada = div()
+            .absolute()
+            .left_0()
+            .top_0()
+            .bottom_0()
+            .w(ancho_cortado)
+            .overflow_hidden();
+        if let Some(ruta) = mejorada {
+            recortada = recortada.child(
+                div()
+                    .absolute()
+                    .left_0()
+                    .top_0()
+                    .child(img(ruta).w(ancho).h(alto)),
+            );
+        }
+
+        let divisor = div()
+            .absolute()
+            .top_0()
+            .bottom_0()
+            .left(ancho_cortado)
+            .w(px(3.0))
+            .bg(rgb(0xffffff));
+
+        // El asa se centra sobre el divisor: se descuadra media unidad para
+        // compensar el radio del círculo.
+        let asa = div()
+            .absolute()
+            .top_0()
+            .bottom_0()
+            .left(ancho_cortado - px(19.0))
+            .w(px(38.0))
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(
+                div()
+                    .size(px(38.0))
+                    .rounded_full()
+                    .bg(theme::hex(theme::PRIMARY))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(div().size(px(12.0)).rounded_full().bg(rgb(0xffffff))),
+            );
+
+        // Zona interactiva: arrastrar el divisor.
+        let zona = div()
+            .absolute()
+            .inset_0()
+            .cursor(gpui_kit::CursorStyle::ResizeLeftRight)
+            .on_mouse_down(MouseButton::Left, {
+                let entidad = entidad.clone();
+                move |evento, _, cx| {
+                    let x = evento.position.x;
+                    entidad.update(cx, |this, cx| {
+                        this.arrastrando = true;
+                        this.slider = ((x - x0) / ancho).clamp(0.0, 1.0);
+                        cx.notify();
+                    });
+                }
+            })
+            .on_mouse_move({
+                let entidad = entidad.clone();
+                move |evento, _, cx| {
+                    let x = evento.position.x;
+                    entidad.update(cx, |this, cx| {
+                        if this.arrastrando {
+                            this.slider = ((x - x0) / ancho).clamp(0.0, 1.0);
+                            cx.notify();
+                        }
+                    });
+                }
+            })
+            .on_mouse_up(MouseButton::Left, {
+                let entidad = entidad.clone();
+                move |_, _, cx| {
+                    entidad.update(cx, |this, cx| {
+                        this.arrastrando = false;
+                        cx.notify();
+                    });
+                }
+            });
+
+        div()
+            .flex()
+            .flex_1()
+            .min_h_0()
+            .flex_col()
+            .gap_2()
+            .child(self.barra_comparador())
+            .child(
+                div()
+                    .relative()
+                    .flex_1()
+                    .min_h_0()
+                    .rounded_md()
+                    .overflow_hidden()
+                    .bg(theme::hex(0x06080d))
+                    .child(base)
+                    .child(recortada)
+                    .child(divisor)
+                    .child(asa)
+                    .child(zona),
+            )
+    }
+
+    /// Barra de herramientas del comparador.
+    fn barra_comparador(&self) -> impl IntoElement {
+        let (w, h) = self.dimensiones.unwrap_or((0, 0));
+        let escala = self.escala;
+
+        div()
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap_3()
+            .h(px(48.0))
+            .flex_shrink_0()
+            .px_4()
+            .rounded_md()
+            .border_1()
+            .border_color(theme::borde())
+            .bg(theme::hex(theme::BG_SURFACE))
+            .child(chip(&format!("{w}×{h} px"), theme::TEXT_MUTED))
+            .child(chip(
+                &format!("{escala}x • {}", self.modelo.nombre),
+                theme::ACCENT_EMERALD,
+            ))
+            .child(match &self.resultado {
+                Some(resultado) => chip(
+                    &format!("{:.2}s en GPU", resultado.duracion_seg),
+                    theme::ACCENT_CYAN,
+                ),
+                None => chip(
+                    &format!("Destino: {}×{} ({escala}x)", w * escala, h * escala),
+                    theme::TEXT_DIM,
+                ),
+            })
+            .child(div().flex_1())
+            .child(
+                div()
+                    .text_size(px(12.0))
+                    .text_color(theme::hex(theme::TEXT_MUTED))
+                    .child(match &self.resultado {
+                        Some(resultado) => {
+                            format!("Guardado en: {}", resultado.ruta_salida.display())
+                        }
+                        None => "💡 Listo para procesar: selecciona tu modelo y escala en el panel izquierdo y pulsa Upscayl! 🚀".to_string(),
+                    }),
+            )
+    }
+
+    /// Selector de modelos, equivalente a `components/ModelSelectModal.tsx`.
+    fn modal(&mut self, entidad: &Entity<PrismaApp>) -> impl IntoElement {
+        div()
+            .absolute()
+            .inset_0()
+            .flex()
+            .items_center()
+            .justify_center()
+            .bg(theme::hexa(0x000000, 0.75))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_3()
+                    .w(px(680.0))
+                    .max_h(px(620.0))
+                    .p_5()
+                    .rounded_lg()
+                    .border_1()
+                    .border_color(theme::borde())
+                    .bg(theme::hex(0x101524))
+                    .child(
+                        div()
+                            .text_size(px(15.0))
+                            .font_weight(gpui::FontWeight::BOLD)
+                            .text_color(theme::hex(theme::TEXT_MAIN))
+                            .child("Seleccionar motor o modelo"),
+                    )
+                    .children(MODELOS_BASE.iter().map(|modelo| {
+                        let entidad = entidad.clone();
+                        let seleccionado = modelo.id == self.modelo.id;
+                        div()
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .gap_3()
+                            .p_3()
+                            .rounded_md()
+                            .border_1()
+                            .border_color(if seleccionado {
+                                theme::hex(theme::PRIMARY)
+                            } else {
+                                theme::borde()
+                            })
+                            .bg(if seleccionado {
+                                theme::hexa(theme::PRIMARY, 0.10)
+                            } else {
+                                theme::hex(theme::BG_SURFACE)
+                            })
+                            .cursor(gpui_kit::CursorStyle::PointingHand)
+                            .id(format!("modelo-{}", modelo.id))
+                            .on_click(move |_, _, cx| {
+                                entidad.update(cx, |this, cx| {
+                                    this.elegir_modelo(modelo);
+                                    this.modal_modelos = false;
+                                    cx.notify();
+                                });
+                            })
+                            .child(
+                                div()
+                                    .flex()
+                                    .flex_col()
+                                    .flex_1()
+                                    .gap_1()
+                                    .child(
+                                        div()
+                                            .flex()
+                                            .flex_row()
+                                            .items_center()
+                                            .gap_2()
+                                            .child(
+                                                div()
+                                                    .text_size(px(14.0))
+                                                    .font_weight(gpui::FontWeight::BOLD)
+                                                    .text_color(theme::hex(theme::TEXT_MAIN))
+                                                    .child(modelo.nombre),
+                                            )
+                                            .child(chip(
+                                                modelo.categoria.etiqueta(),
+                                                modelo.categoria.color(),
+                                            ))
+                                            .child(chip(
+                                                &modelo
+                                                    .escalas
+                                                    .iter()
+                                                    .map(|e| format!("{e}x"))
+                                                    .collect::<Vec<_>>()
+                                                    .join(", "),
+                                                theme::TEXT_DIM,
+                                            )),
+                                    )
+                                    .child(
+                                        div()
+                                            .text_size(px(12.0))
+                                            .text_color(theme::hex(theme::TEXT_MUTED))
+                                            .child(modelo.descripcion),
+                                    ),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(11.0))
+                                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                                    .text_color(theme::hex(theme::TEXT_MUTED))
+                                    .child(modelo.arquitectura),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(11.0))
+                                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                                    .text_color(if seleccionado {
+                                        theme::hex(theme::PRIMARY)
+                                    } else {
+                                        theme::hexa(theme::TEXT_MAIN, 0.0)
+                                    })
+                                    .child(if seleccionado {
+                                        "Seleccionado"
+                                    } else {
+                                        ""
+                                    }),
+                            )
+                    }))
+                    .child(
+                        div()
+                            .text_size(px(13.0))
+                            .text_color(theme::hex(theme::TEXT_MUTED))
+                            .child("Las escalas disponibles dependen del motor seleccionado."),
+                    ),
+            )
+    }
+}

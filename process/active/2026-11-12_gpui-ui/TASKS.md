@@ -11,6 +11,12 @@
 - [x] Mostrar la versión de GPUI en el título de la ventana y en la cabecera
 - [x] Registrar resultados en `VALIDATION.md`
 - [x] Exponer el build y la ejecución como tareas de Mise (`dev:gpui`, `build:gpui`)
+- [x] Migrar el flujo principal a GPUI: cabecera, panel de pasos, selección de
+      imagen, elección de motor y escala, ejecución real y comparador
+- [x] Reutilizar el crate `processing` para ejecutar el motor real (NIS, FSR 1,
+      NCNN) en lugar de reimplementar la inferencia
+- [x] Verificar la inferencia real en la máquina: AMD FSR 1 produce una imagen
+      escalada correcta sobre la Radeon 780M
 - [ ] Emitir recomendación: migrar la GUI a GPUI o mantener Tauri + React
 - [ ] (Opcional, no bloqueante) Instalar la carga de C++ de Visual Studio para
       validar el build con el toolchain MSVC que recomienda GPUI Kit

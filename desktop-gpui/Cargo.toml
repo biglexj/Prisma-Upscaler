@@ -2,12 +2,27 @@
 name = "prisma-upscaler-gpui"
 version = "0.1.0"
 edition = "2024"
-description = "Prueba de interfaz GPUI (GPUI Kit) para Prisma Upscaler"
+description = "Interfaz GPUI (GPUI Kit) de Prisma Upscaler"
 license = "MIT"
 
-# Crate independiente por ahora: GPUI requiere target MSVC en Windows y la
-# workspace principal usa `stable-x86_64-pc-windows-gnullvm`.
+# Crate independiente por ahora: la GUI GPUI comparte el crate `processing`
+# con la CLI y el servidor, pero mantiene su propio ciclo de build para no
+# acoplar `mise check` y `mise build` a la interfaz experimental.
 [workspace]
 
 [dependencies]
 gpui-kit = "0.9.1"
+
+# Lógica compartida con la GUI de Tauri, la CLI y el servidor.
+prisma-upscaler-processing = { path = "../processing" }
+
+# Runtime para las inferencias en segundo plano (el crate `processing` es
+# asíncrono y usa tokio).
+tokio = { version = "1", features = ["rt-multi-thread", "time"] }
+
+# Dimensiones de las imágenes selected.
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
+
+# Diálogo nativo de archivos de Windows. El crate ya forma parte del árbol de
+# GPUI, por lo que no se añade ninguna dependencia nueva al proyecto.
+windows = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_Controls_Dialogs"] }

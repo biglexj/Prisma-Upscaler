@@ -1,76 +1,68 @@
-//! Prueba de humo: ventana GPUI (GPUI Kit) con la versión de GPUI visible en
-//! el título de la ventana y en la cabecera.
+//! Interfaz GPUI (GPUI Kit) de Prisma Upscaler.
 //!
-//! Ejecutar con toolchain MSVC (GPUI no compila con el target por defecto
-//! `x86_64-pc-windows-gnullvm` de la máquina):
+//! Migración del flujo principal de la GUI de Tauri v2 + React 19: cabecera,
+//! panel de pasos, selección de imagen, elección de motor y escala, ejecución
+//! real del motor y comparador antes/después.
+//!
+//! Ejecutar con el toolchain por defecto de la máquina:
 //!
 //! ```bash
 //! mise dev:gpui
 //! ```
 
-use gpui_kit::component::button::*;
-use gpui_kit::component::*;
+// El catálogo de modelos y las paletas se portan completos, aunque algunas
+// entradas aún no se muestran en la interfaz migrada.
+#![allow(dead_code)]
+
+mod app;
+mod dialogo;
+mod engine;
+mod models;
+mod theme;
+
+use app::PrismaApp;
 use gpui_kit::*;
 
 /// Versión de GPUI realmente compilada, resuelta en build.rs desde Cargo.lock.
 const GPUI: &str = env!("GPUI_VERSION");
 
-fn linea_versiones() -> String {
-    format!("gpui {GPUI}")
-}
-
-fn titulo_ventana() -> String {
-    format!("Prisma Upscaler · gpui {GPUI}")
-}
-
-struct Demo;
-
-impl Render for Demo {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div()
-            .v_flex()
-            .gap_2()
-            .size_full()
-            .items_center()
-            .justify_center()
-            // Cabecera: versión de GPUI, arriba y visible de un vistazo.
-            .child(
-                div()
-                    .text_size(px(14.0))
-                    .text_color(rgb(0x9aa0a6))
-                    .child(linea_versiones()),
-            )
-            .child("Prisma Upscaler - GPUI Kit")
-            .child(
-                Button::new("ok")
-                    .primary()
-                    .label("Let's Go!")
-                    .on_click(|_, _, _| println!("Clicked!")),
-            )
-    }
-}
-
 fn main() {
-    println!("Prisma Upscaler - prueba GPUI");
-    println!("  {}\n", linea_versiones());
+    println!("Prisma Upscaler - interfaz GPUI");
+    println!("  gpui {GPUI}");
 
-    gpui_kit::application().run(|cx| {
+    // Runtime de Tokio para las inferencias: `processing` es asíncrono.
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .enable_all()
+        .build()
+        .expect("no se pudo crear el runtime de Tokio");
+    let handle = runtime.handle().clone();
+
+    // El runtime debe vivir mientras la aplicación; se mantiene en un hilo
+    // dedicado que espera indefinidamente.
+    std::thread::spawn(move || {
+        runtime.block_on(async { std::future::pending::<()>().await });
+    });
+
+    gpui_kit::application().run(move |cx| {
         gpui_kit::init(cx);
+        theme::aplicar(cx);
 
-        // La ventana abre con los bounds por defecto, que pueden exceder la
-        // pantalla y dejar el titulo recortado: se fija un tamano y se centra.
-        let tamano = gpui_kit::Size {
-            width: px(560.0),
-            height: px(300.0),
+        let tamano = Size {
+            width: px(1180.0),
+            height: px(760.0),
         };
 
         let mut options = WindowOptions::default();
-        options.window_bounds = Some(WindowBounds::Windowed(gpui_kit::Bounds::centered(None, tamano, cx)));
+        options.window_bounds = Some(WindowBounds::Windowed(Bounds::centered(None, tamano, cx)));
         options.titlebar = Some(TitlebarOptions {
-            title: Some(titulo_ventana().into()),
+            title: Some(format!("Prisma Upscaler · gpui {GPUI}").into()),
             ..Default::default()
         });
 
-        gpui_kit::open_window(options, cx, |_, cx| cx.new(|_| Demo)).expect("Failed to open window");
+        gpui_kit::open_window(options, cx, move |_, cx| {
+            cx.new(|_| PrismaApp::new(handle.clone()))
+        })
+        .expect("no se pudo abrir la ventana");
     });
 }
