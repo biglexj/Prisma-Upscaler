@@ -1,5 +1,5 @@
-//! Extrae del `Cargo.lock` las versiones reales de la pila GPUI para mostrarlas
-//! en la ventana de prueba.
+//! Integra el icono oficial de Windows y extrae del `Cargo.lock` las versiones
+//! reales de la pila GPUI para mostrarlas en la ventana de prueba.
 //!
 //! GPUI no expone una constante de versión, de modo que la fuente de verdad
 //! es el lockfile resuelto: si `gpui-kit` actualiza su `gpui-pre`, la ventana
@@ -17,12 +17,23 @@ const PAQUETES: &[(&str, &str)] = &[
 
 fn main() {
     println!("cargo:rerun-if-changed=Cargo.lock");
+    println!("cargo:rerun-if-changed=app.rc");
+    println!("cargo:rerun-if-changed=../assets/branding/icons/icon.ico");
+
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
+        embed_resource::compile("app.rc", embed_resource::NONE)
+            .manifest_required()
+            .expect("no se pudo integrar el icono oficial de Prisma Upscaler");
+    }
 
     let lock = fs::read_to_string("Cargo.lock").unwrap_or_default();
     let versiones = leer_versiones(&lock);
 
     for (paquete, variable) in PAQUETES {
-        let version = versiones.get(*paquete).cloned().unwrap_or_else(|| "desconocida".into());
+        let version = versiones
+            .get(*paquete)
+            .cloned()
+            .unwrap_or_else(|| "desconocida".into());
         println!("cargo:rustc-env={}={}", variable, version);
     }
 }

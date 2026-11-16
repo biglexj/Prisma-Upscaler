@@ -13,6 +13,7 @@ use prisma_upscaler_processing::{Engine, process};
 use crate::models::Modelo;
 
 /// Resultado de una inferencia completada.
+#[derive(Clone)]
 pub struct Resultado {
     pub ruta_salida: PathBuf,
     pub duracion_seg: f64,
@@ -97,7 +98,13 @@ pub async fn escalar(
     carpeta: Option<&Path>,
     modelo: &Modelo,
     escala: u32,
+    opciones: &crate::config::Preferencias,
+    token: &str,
 ) -> Result<Resultado, String> {
+    if opciones.modo == crate::config::Modo::Remoto {
+        return crate::servicios::escalar_remoto(entrada, carpeta, modelo, escala, opciones, token)
+            .await;
+    }
     let inicio = std::time::Instant::now();
 
     let destino_dir = match carpeta {
@@ -130,7 +137,10 @@ pub async fn escalar(
         }
         // Modelos de IA (NCNN Vulkan).
         None => {
-            let dir = directorio_motor();
+            let dir = opciones
+                .directorio_motor
+                .clone()
+                .unwrap_or_else(directorio_motor);
             let binario = dir.join("realesrgan-ncnn-vulkan.exe");
             if !binario.exists() {
                 return Err(
@@ -145,7 +155,7 @@ pub async fn escalar(
 
             let upscaler = Upscaler::new(binario, modelos, 0, 600);
             upscaler
-                .upscale(entrada, &salida, escala, modelo.id)
+                .upscale(entrada, &salida, escala, modelo.id.as_ref())
                 .await
                 .map_err(|e| format!("{e}"))?;
 
@@ -173,8 +183,12 @@ pub fn ruta_previa(archivo: &str) -> Option<PathBuf> {
     let candidatos: Vec<PathBuf> = [
         Some(PathBuf::from("desktop/public/models")),
         Some(PathBuf::from("public/models")),
-        exe_dir.as_ref().map(|d| d.join("../../../desktop/public/models")),
-        exe_dir.as_ref().map(|d| d.join("../../../../desktop/public/models")),
+        exe_dir
+            .as_ref()
+            .map(|d| d.join("../../../desktop/public/models")),
+        exe_dir
+            .as_ref()
+            .map(|d| d.join("../../../../desktop/public/models")),
     ]
     .into_iter()
     .flatten()

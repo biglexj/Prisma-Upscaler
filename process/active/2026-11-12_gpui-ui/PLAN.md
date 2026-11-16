@@ -50,3 +50,16 @@ El crate `processing/` es la ventaja estructural: GPUI es Rust nativo, de modo q
 - Compilar y ejecutar la ventana de humo con GPUI Kit.
 - Documentar resultados y riesgos en `VALIDATION.md`.
 - **Fuera de alcance**: migración completa de la GUI, cambios en `processing/`, `cli/`, `server/` y en el empaquetado de release.
+
+## 7. Continuación autorizada — GUI 2.0.0 (2026-11-15)
+
+Biglex orienta la continuación hacia GPUI y fija 2.0.0 como versión de esta GUI en desarrollo. La siguiente base de color está pendiente de entrega; la paleta existente se conserva como «Prisma Clásico».
+
+- Centralizar todos los colores de las vistas, categorías y ajustes en tokens semánticos, con registro de temas y preferencias persistentes.
+- Añadir ajustes nativos de conexión local/remota, apariencia, modelos y datos del producto. Las operaciones deben ser reales y mostrar sus errores.
+- Conservar el icono de branding en el ejecutable y los efectos suaves del producto.
+- Escalas a todo el ancho, acción de ejecución al pie y selector del motor limitado a dos filas: nombre y descripción.
+- Añadir el modo por lotes sobre los mismos motores de `processing`, con selector real de carpetas, estados por imagen y parada después de la imagen en curso.
+- Reutilizar la protección de eliminación de modelos de la GUI anterior mediante un módulo compartido en `processing`; mantener su contrato.
+
+La GUI Tauri y las tareas de empaquetado existentes siguen sirviendo de referencia. Esta continuación no publica una release ni cambia todavía el empaquetado a GPUI.

@@ -14,10 +14,14 @@
 // entradas aún no se muestran en la interfaz migrada.
 #![allow(dead_code)]
 
+mod ajustes;
 mod app;
+mod config;
 mod dialogo;
 mod engine;
+mod lotes;
 mod models;
+mod servicios;
 mod theme;
 
 use app::PrismaApp;
@@ -49,24 +53,25 @@ fn main() {
         // clock, maximize-2...) vienen con GPUI Kit.
         .with_assets(gpui_kit::assets::AllAssets)
         .run(move |cx| {
-        gpui_kit::init(cx);
-        theme::aplicar(cx);
+            gpui_kit::init(cx);
+            theme::aplicar(theme::CLASICO.tokens, cx);
 
-        let tamano = Size {
-            width: px(1180.0),
-            height: px(760.0),
-        };
+            let tamano = Size {
+                width: px(1180.0),
+                height: px(760.0),
+            };
 
-        let mut options = WindowOptions::default();
-        options.window_bounds = Some(WindowBounds::Windowed(Bounds::centered(None, tamano, cx)));
-        options.titlebar = Some(TitlebarOptions {
-            title: Some(format!("Prisma Upscaler · gpui {GPUI}").into()),
-            ..Default::default()
-        });
+            let mut options = WindowOptions::default();
+            options.window_bounds =
+                Some(WindowBounds::Windowed(Bounds::centered(None, tamano, cx)));
+            options.titlebar = Some(TitlebarOptions {
+                title: Some(format!("Prisma Upscaler · gpui {GPUI}").into()),
+                ..Default::default()
+            });
 
-        gpui_kit::open_window(options, cx, move |_, cx| {
-            cx.new(|cx| PrismaApp::new(handle.clone(), cx.focus_handle()))
-        })
-        .expect("no se pudo abrir la ventana");
+            gpui_kit::open_window(options, cx, move |window, cx| {
+                cx.new(|cx| PrismaApp::new(handle.clone(), window, cx))
+            })
+            .expect("no se pudo abrir la ventana");
         });
 }

@@ -162,3 +162,14 @@ FSR1 OK -> fsr1.png en AMD Radeon 780M Graphics (Vulkan)
 ```
 
 La interfaz_gpuI ejecuta el motor correcto según el modelo elegido: NCNN para los modelos de IA y el shader correspondiente para NIS y FSR 1. El error de la inferencia se muestra en la interfaz en lugar de fallar en silencio.
+
+## 5. Continuación 2.0.0 — 2026-11-15
+
+- `mise build:gpui`: correcto con el toolchain `stable-x86_64-pc-windows-gnullvm` disponible en esta ejecución. El crate de la GUI declara 2.0.0 y la cabecera consume su versión de Cargo.
+- `cargo test --manifest-path desktop-gpui/Cargo.toml`: nueve pruebas correctas. Cubren persistencia y reemplazo de preferencias, URLs inválidas, registro de temas y efectos opcionales, inventario incompleto, importación NCNN, exclusión de resultados y colisiones de nombres en lotes. Los dobles HTTP verifican servicio compatible, errores HTTP, token remoto y rechazo de resultados inválidos antes de guardar.
+- `cargo test -p prisma-upscaler-processing model_files::tests --lib`: una prueba correcta. La protección existente de modelos base y rutas se comparte con Tauri.
+- Ventana nativa: icono de branding, v2.0.0, acceso a ajustes, interruptor de lotes, escalas al ancho y selector del motor en dos filas observados. La acción de ejecución queda al pie y no muestra dimensiones 0×0 cuando falta imagen.
+- Ajustes: revisadas las cuatro pestañas. La vista previa desactiva efectos y cancelar los restaura. Guardar escribe «Prisma Clásico», efectos activados y modo local; el JSON no contiene token. Una dirección incompleta muestra el error de validación.
+- Lote real desde el selector nativo de carpetas: AMD FSR 1 procesó dos PNG de prueba, sin errores. Entradas 20×12 y 16×16; resultados comprobados en disco de 80×48 y 64×64. Las imágenes y salidas se conservaron en `temp/gpui-batch-smoke/input/`.
+
+Límites: la comprobación HTTP y el escalado remoto se probaron con servidores de prueba locales, sin afirmar operación contra un servidor externo. No se instalaron ni eliminaron modelos reales durante esta validación. Quedan pendientes las descargas reales, el guardado de un token real en Windows, la parada de un lote en curso y la nueva paleta aún no entregada. No se generó ni publicó una release 2.0.0.

@@ -20,3 +20,17 @@
 - [ ] Emitir recomendación: migrar la GUI a GPUI o mantener Tauri + React
 - [ ] (Opcional, no bloqueante) Instalar la carga de C++ de Visual Studio para
       validar el build con el toolchain MSVC que recomienda GPUI Kit
+
+## Continuación 2.0.0
+
+- [x] Incorporar el icono oficial como recurso Windows del ejecutable GPUI
+- [x] Centralizar colores semánticos y conservar «Prisma Clásico» como tema
+- [x] Añadir ajustes nativos de conexión, apariencia, modelos y «Acerca de»
+- [x] Guardar preferencias; separar el token en el almacén de credenciales de Windows
+- [x] Aplicar el tema también a los ajustes y revertir la vista previa al cancelar
+- [x] Ajustar escalas al ancho, fijar ejecución al pie y limitar el motor a dos filas
+- [x] Añadir selector de carpetas real y cola por lotes sobre el motor compartido
+- [x] Verificar un lote real de dos imágenes con AMD FSR 1 a 4x
+- [x] Verificar build, nueve pruebas de GPUI y la protección compartida de modelos
+- [ ] Incorporar la nueva paleta cuando Biglex entregue sus colores base
+- [ ] Validar servidor remoto y descargas con destinos reales, y parada de un lote en curso
