@@ -41,6 +41,19 @@ impl Categoria {
             Categoria::General => paleta.accent_purple,
         }
     }
+
+    /// Icono de la categoría en el catálogo de modelos.
+    pub fn icono(self) -> gpui_kit::assets::IconName {
+        use gpui_kit::assets::IconName;
+        match self {
+            Categoria::Anime => IconName::Palette,
+            Categoria::Fotografia => IconName::Camera,
+            Categoria::Nitidez => IconName::Flame,
+            Categoria::Restauracion => IconName::SlidersHorizontal,
+            Categoria::Compacto => IconName::Zap,
+            Categoria::General => IconName::Layers,
+        }
+    }
 }
 
 /// Un motor o modelo disponible.

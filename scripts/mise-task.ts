@@ -68,7 +68,7 @@ function entornoMsvc(vcvars: string): Record<string, string> | null {
 }
 
 const help = `Prisma Upscaler: mise <dev|build|check|test|release|publish> [opciones]
-  dev      Ejecutar en modo desarrollo (Tauri v2 en desktop/).
+  dev      Ejecutar GPUI en desarrollo. Usa "dev tauri" para abrir Tauri.
   build    Compilar frontend y binarios Cargo sin instalador.
   check    Verificar tipos del frontend de desktop/ y compilar la workspace Cargo.
   test     Ejecutar las pruebas de la workspace Cargo.
@@ -78,7 +78,7 @@ const help = `Prisma Upscaler: mise <dev|build|check|test|release|publish> [opci
   --check  Para publish: verificar requisitos locales y remotos sin escribir.
 
 Prueba de interfaz GPUI (GPUI Kit, toolchain MSVC):
-  dev:gpui    Ejecutar la ventana de prueba en desktop-gpui/.
+  dev gpui    Ejecutar la interfaz GPUI de desktop-gpui/.
   build:gpui  Compilar la ventana de prueba en desktop-gpui/.
 
 Ejemplos:
@@ -91,7 +91,7 @@ Ejemplos:
   mise publish --plan
   mise publish github --plan
   mise publish --check
-  mise dev:gpui
+  mise dev tauri
   mise build:gpui --plan
 `;
 
@@ -193,7 +193,8 @@ async function handlePublish(args: string[]): Promise<number> {
 }
 
 export async function main(args = Bun.argv.slice(2)): Promise<number> {
-    const [action, ...rest] = args;
+    const [task, ...rest] = args;
+    const action = task === "dev" && !rest.includes("tauri") ? "dev:gpui" : task;
     if (!action || action === "--help" || rest.includes("--help")) {
         console.log(help);
         return 0;
@@ -204,7 +205,7 @@ export async function main(args = Bun.argv.slice(2)): Promise<number> {
 
     if (action === "dev") {
         const cmd = ["bun", "run", "--cwd", "desktop", "tauri:dev"];
-        console.log(`dev ${appName}\nDirectorio: ${root}\nComando: ${cmd.join(" ")}`);
+        console.log(`dev tauri ${appName}\nDirectorio: ${root}\nComando: ${cmd.join(" ")}`);
         if (isPlan) return 0;
         const child = Bun.spawn(cmd, { cwd: root, stdin: "inherit", stdout: "inherit", stderr: "inherit" });
         return (await child.exited) ?? 0;
@@ -266,7 +267,7 @@ export async function main(args = Bun.argv.slice(2)): Promise<number> {
         const ejecutar = action !== "build:gpui";
         const vcvars = findVcvars();
 
-        console.log(`${action} ${appName}\nDirectorio: ${root}\nManifest: ${manifest}`);
+        console.log(`${ejecutar ? "dev gpui" : action} ${appName}\nDirectorio: ${root}\nManifest: ${manifest}`);
 
         let toolchain = GPUI_TOOLCHAIN_POR_DEFECTO;
         let entorno: Record<string, string> | undefined;

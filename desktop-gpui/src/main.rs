@@ -7,7 +7,7 @@
 //! Ejecutar con el toolchain por defecto de la máquina:
 //!
 //! ```bash
-//! mise dev:gpui
+//! mise dev gpui
 //! ```
 
 // El catálogo de modelos y las paletas se portan completos, aunque algunas
@@ -26,6 +26,37 @@ mod theme;
 
 use app::PrismaApp;
 use gpui_kit::*;
+use std::borrow::Cow;
+
+struct PrismaAssets;
+
+const ASSETS_PRISMA: &[(&str, &[u8])] = &[
+    (
+        "icons/prisma-comparar.svg",
+        include_bytes!("prisma-comparar.svg"),
+    ),
+    (
+        "branding/prisma-upscaler.png",
+        include_bytes!("../../assets/branding/icons/icon.png"),
+    ),
+];
+
+impl AssetSource for PrismaAssets {
+    fn load(&self, path: &str) -> gpui::Result<Option<Cow<'static, [u8]>>> {
+        if let Some((_, bytes)) = ASSETS_PRISMA.iter().find(|(nombre, _)| *nombre == path) {
+            return Ok(Some(Cow::Borrowed(bytes)));
+        }
+        gpui_kit::assets::AllAssets.load(path)
+    }
+
+    fn list(&self, path: &str) -> gpui::Result<Vec<SharedString>> {
+        let mut assets = gpui_kit::assets::AllAssets.list(path)?;
+        assets.extend(ASSETS_PRISMA.iter().filter_map(|&(nombre, _)| {
+            nombre.starts_with(path).then(|| SharedString::from(nombre))
+        }));
+        Ok(assets)
+    }
+}
 
 /// Versión de GPUI realmente compilada, resuelta en build.rs desde Cargo.lock.
 const GPUI: &str = env!("GPUI_VERSION");
@@ -51,7 +82,7 @@ fn main() {
     gpui_kit::application()
         // Los iconos de Lucide que usa la interfaz actual (folder, settings,
         // clock, maximize-2...) vienen con GPUI Kit.
-        .with_assets(gpui_kit::assets::AllAssets)
+        .with_assets(PrismaAssets)
         .run(move |cx| {
             gpui_kit::init(cx);
             theme::aplicar(theme::CLASICO.tokens, cx);
@@ -64,13 +95,41 @@ fn main() {
             let mut options = WindowOptions::default();
             options.window_bounds =
                 Some(WindowBounds::Windowed(Bounds::centered(None, tamano, cx)));
+            let pestana = std::env::var("PRISMA_AJUSTES").unwrap_or_default();
+            let pid = std::process::id();
+            let titulo = if pestana.is_empty() {
+                "Prisma Upscaler".to_string()
+            } else {
+                format!("Prisma Upscaler · {pestana} · {pid}")
+            };
             options.titlebar = Some(TitlebarOptions {
-                title: Some(format!("Prisma Upscaler · gpui {GPUI}").into()),
+                title: Some(titulo.into()),
                 ..Default::default()
             });
 
             gpui_kit::open_window(options, cx, move |window, cx| {
-                cx.new(|cx| PrismaApp::new(handle.clone(), window, cx))
+                let app = cx.new(|cx| PrismaApp::new(handle.clone(), window, cx));
+                if let Some(pestana) = std::env::var_os("PRISMA_AJUSTES") {
+                    app.update(cx, |app, cx| {
+                        let nombre = pestana.to_string_lossy();
+                        if nombre == "acerca" {
+                            app.abrir_acerca(window, cx);
+                        } else {
+                            app.abrir_ajustes(window, cx);
+                            app.ajustes.pestana = match nombre.as_ref() {
+                                "apariencia" => crate::ajustes::Pestana::Apariencia,
+                                "modelos" => crate::ajustes::Pestana::Modelos,
+                                _ => crate::ajustes::Pestana::Conexion,
+                            };
+                            if nombre == "remoto" {
+                                app.ajustes.borrador.modo = crate::config::Modo::Remoto;
+                                app.ajustes.pestana = crate::ajustes::Pestana::Conexion;
+                            }
+                        }
+                        cx.notify();
+                    });
+                }
+                app
             })
             .expect("no se pudo abrir la ventana");
         });

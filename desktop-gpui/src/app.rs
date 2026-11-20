@@ -7,7 +7,7 @@
 use std::path::PathBuf;
 
 use gpui_kit::assets::IconName;
-use gpui_kit::component::scroll::ScrollableElement;
+use gpui_kit::component::{Icon, scroll::ScrollableElement};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use gpui_kit::{
@@ -52,6 +52,8 @@ pub struct PrismaApp {
     pub arrastrando: bool,
     /// `true` con el selector de modelos abierto.
     pub modal_modelos: bool,
+    /// `true` con el diálogo flotante «Acerca de» abierto.
+    pub modal_acerca: bool,
     /// Adaptadores GPU detectados.
     pub adaptadores: Vec<String>,
     /// `true` si el motor NCNN está instalado.
@@ -103,6 +105,8 @@ impl PrismaApp {
             }
         };
         let ajustes = Ajustes::new(&preferencias, &token, window, cx);
+        cx.observe(&ajustes.plantilla_nombre, |_, _, cx| cx.notify())
+            .detach();
         Self {
             preferencias,
             token,
@@ -121,6 +125,7 @@ impl PrismaApp {
             slider: 0.5,
             arrastrando: false,
             modal_modelos: false,
+            modal_acerca: false,
             adaptadores: engine::adaptadores(),
             motor_instalado,
             runtime,
@@ -320,6 +325,8 @@ fn texto_secundario(paleta: theme::Tokens, texto: &str) -> gpui::Div {
 /// Píldora de estado, equivalente a `.status-chip`.
 fn chip(texto: &str, color: u32) -> gpui::Div {
     div()
+        .flex_shrink_0()
+        .whitespace_nowrap()
         .text_size(px(11.0))
         .rounded(px(4.0))
         .px_2()
@@ -448,6 +455,8 @@ fn chip_con_icon(icon: IconName, texto: &str, color: u32) -> gpui::Div {
     div()
         .flex()
         .flex_row()
+        .flex_shrink_0()
+        .whitespace_nowrap()
         .items_center()
         .gap_1()
         .text_size(px(11.0))
@@ -487,7 +496,14 @@ impl Render for PrismaApp {
                 .relative()
                 .size_full()
                 .child(contenido)
-                .child(self.modal_ajustes(&entidad, window));
+                .child(self.modal_ajustes(&entidad, window, cx));
+        }
+        if self.modal_acerca {
+            return div()
+                .relative()
+                .size_full()
+                .child(contenido)
+                .child(self.modal_acerca(&entidad, window));
         }
         if self.modal_modelos {
             return div()
@@ -553,24 +569,26 @@ impl PrismaApp {
                             .text_color(theme::hex(paleta.accent_cyan))
                             .child("UPSCALER"),
                     )
-                    .child(
-                        div()
-                            .text_size(px(10.0))
-                            .font_weight(gpui::FontWeight::EXTRA_BOLD)
-                            .rounded(px(4.0))
-                            .px_2()
-                            .py(px(2.0))
-                            .bg(theme::degradado(
-                                paleta.accent_rose,
-                                paleta.accent_amber,
-                                0.20,
-                            ))
-                            .border_1()
-                            .border_color(theme::hexa(paleta.accent_amber, 0.40))
-                            .shadow(paleta.resplandor(paleta.accent_amber, 0.15, 10.0))
-                            .text_color(theme::hex(paleta.accent_amber))
-                            .child("DEV"),
-                    )
+                    .when(cfg!(debug_assertions), |marca| {
+                        marca.child(
+                            div()
+                                .text_size(px(10.0))
+                                .font_weight(gpui::FontWeight::EXTRA_BOLD)
+                                .rounded(px(4.0))
+                                .px_2()
+                                .py(px(2.0))
+                                .bg(theme::degradado(
+                                    paleta.accent_rose,
+                                    paleta.accent_amber,
+                                    0.20,
+                                ))
+                                .border_1()
+                                .border_color(theme::hexa(paleta.accent_amber, 0.40))
+                                .shadow(paleta.resplandor(paleta.accent_amber, 0.15, 10.0))
+                                .text_color(theme::hex(paleta.accent_amber))
+                                .child("DEV"),
+                        )
+                    })
                     .child(
                         div()
                             .text_size(px(10.0))
@@ -591,9 +609,11 @@ impl PrismaApp {
                     .child("Escalado espacial y neuronal"),
             )
             .child(div().flex_1())
-            // Estado del motor
-            .child(
+            // Estado del motor (abre directamente Configuración de motores / Modalidad)
+            .child({
+                let abrir_motor = entidad.clone();
                 div()
+                    .id("estado-motor")
                     .flex()
                     .flex_row()
                     .items_center()
@@ -604,6 +624,14 @@ impl PrismaApp {
                     .border_1()
                     .border_color(theme::hexa(color_estado, 0.25))
                     .bg(theme::hexa(color_estado, 0.08))
+                    .cursor(gpui_kit::CursorStyle::PointingHand)
+                    .hover(move |s| {
+                        s.bg(theme::hexa(color_estado, 0.16))
+                            .border_color(theme::hexa(color_estado, 0.45))
+                    })
+                    .on_click(move |_, window, cx| {
+                        abrir_motor.update(cx, |this, cx| this.abrir_config_motor(window, cx));
+                    })
                     .child(
                         div()
                             .size(px(7.0))
@@ -632,8 +660,9 @@ impl PrismaApp {
                             &corto
                         },
                         paleta.accent_cyan,
-                    )),
-            )
+                    ))
+            })
+            .child(crate::ajustes::acceso_acerca(paleta, entidad))
             .child(crate::ajustes::acceso(paleta, entidad))
     }
 }
@@ -667,23 +696,45 @@ impl PrismaApp {
             } else {
                 nombre
             };
+            let seleccionado = if self.modo_lotes {
+                self.lote.carpeta.is_some()
+            } else {
+                self.imagen.is_some()
+            };
+            let icono = if self.modo_lotes {
+                IconName::FolderOpen
+            } else {
+                IconName::Image
+            };
+            let detalle = if self.modo_lotes {
+                format!("{} imágenes detectadas", self.lote.elementos.len())
+            } else {
+                "PNG, JPG, WEBP compatible".to_string()
+            };
 
-            tarjeta(paleta)
+            div().flex().flex_col().gap_2()
                 .child(encabezado_paso(paleta, "Paso 1", seleccion))
                 .child(
                     div()
                         .flex()
-                        .flex_col()
-                        .items_start()
-                        .gap_1()
+                        .items_center()
+                        .gap_2()
                         .min_h(px(50.0))
                         .w_full()
                         .px_3()
                         .py_2()
-                        .rounded(px(8.0))
+                        .rounded(px(12.0))
                         .border_1()
-                        .border_color(paleta.borde())
-                        .bg(theme::hex(paleta.bg_surface))
+                        .border_color(if seleccionado {
+                            theme::hex(paleta.primary)
+                        } else {
+                            paleta.borde()
+                        })
+                        .bg(if seleccionado {
+                            theme::tinte(paleta.bg_surface_elevated, paleta.primary, 0.08)
+                        } else {
+                            theme::hex(paleta.bg_surface_elevated)
+                        })
                         .cursor(gpui_kit::CursorStyle::PointingHand)
                         .id("paso1-seleccionar")
                         .shadow(paleta.sombra_control())
@@ -694,26 +745,25 @@ impl PrismaApp {
                                 this.seleccionar_imagen(cx);
                             });
                         })
+                        .child(div().flex_none().child(Icon::new(icono).size(px(18.0))))
                         .child(
                             div()
                                 .flex()
-                                .flex_row()
-                                .items_center()
-                                .gap_2()
-                                .text_size(px(13.0))
-                                .font_weight(gpui::FontWeight::SEMIBOLD)
-                                .text_color(theme::hex(paleta.text_main))
-                                .child(IconName::FileImage)
-                                .child(nombre),
+                                .flex_col()
+                                .flex_1()
+                                .min_w_0()
+                                .child(
+                                    div()
+                                        .truncate()
+                                        .text_size(px(13.0))
+                                        .font_weight(gpui::FontWeight::SEMIBOLD)
+                                        .text_color(theme::hex(paleta.text_main))
+                                        .child(nombre),
+                                )
+                                .when(seleccionado, |texto| {
+                                    texto.child(texto_secundario(paleta, &detalle).truncate())
+                                }),
                         )
-                        .child(texto_secundario(
-                            paleta,
-                            if self.modo_lotes {
-                                "Imágenes PNG, JPG y WEBP"
-                            } else {
-                                "PNG, JPG, WEBP compatible"
-                            },
-                        )),
                 )
         };
 
@@ -721,22 +771,21 @@ impl PrismaApp {
             let entidad_modelo = entidad.clone();
             let modelo = self.modelo.clone();
 
-            tarjeta(paleta)
+            div().flex().flex_col().gap_2()
                 .child(encabezado_paso(paleta, "Paso 2", "Motor de procesamiento"))
                 .child(
                     div()
                         .flex()
-                        .flex_col()
-                        .items_start()
-                        .gap_1()
+                        .items_center()
+                        .gap_2()
                         .min_h(px(52.0))
                         .w_full()
                         .px_3()
                         .py_2()
-                        .rounded(px(8.0))
+                        .rounded(px(12.0))
                         .border_1()
                         .border_color(paleta.borde())
-                        .bg(theme::hex(paleta.bg_surface))
+                        .bg(theme::hex(paleta.bg_surface_elevated))
                         .cursor(gpui_kit::CursorStyle::PointingHand)
                         .id("paso2-motor")
                         .shadow(paleta.sombra_control())
@@ -753,36 +802,43 @@ impl PrismaApp {
                         })
                         .child(
                             div()
+                                .flex_none()
+                                .size(px(34.0))
+                                .rounded(px(12.0))
+                                .bg(theme::hexa(paleta.primary, 0.12))
                                 .flex()
-                                .flex_row()
                                 .items_center()
-                                .gap_2()
-                                .w_full()
+                                .justify_center()
+                                .child(
+                                    Icon::new(modelo.categoria.icono())
+                                        .size(px(18.0))
+                                        .text_color(theme::hex(paleta.primary)),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .flex_1()
+                                .min_w_0()
                                 .child(
                                     div()
                                         .text_size(px(12.5))
                                         .font_weight(gpui::FontWeight::BOLD)
-                                        .flex_1()
-                                        .min_w_0()
                                         .truncate()
                                         .text_color(theme::hex(paleta.text_main))
                                         .child(modelo.nombre.to_string()),
                                 )
-                                // Chevron, como en el selector de la interfaz original.
                                 .child(
-                                    div()
-                                        .flex()
-                                        .flex_shrink_0()
-                                        .justify_end()
-                                        .text_color(theme::hex(paleta.text_dim))
-                                        .child(IconName::ChevronRight),
+                                    texto_secundario(paleta, modelo.descripcion.as_ref()).truncate(),
                                 ),
                         )
                         .child(
-                            texto_secundario(paleta, modelo.descripcion.as_ref())
-                                .w_full()
-                                .min_w_0()
-                                .truncate(),
+                            div().flex_none().child(
+                                Icon::new(IconName::ChevronRight)
+                                    .size(px(16.0))
+                                    .text_color(theme::hex(paleta.text_dim)),
+                            ),
                         ),
                 )
                 .child(
@@ -820,22 +876,21 @@ impl PrismaApp {
                 })
                 .unwrap_or_else(|| "Misma carpeta (Predeterminada)".to_string());
 
-            tarjeta(paleta)
+            div().flex().flex_col().gap_2()
                 .child(encabezado_paso(paleta, "Paso 3", "Carpeta de salida"))
                 .child(
                     div()
                         .flex()
-                        .flex_col()
-                        .items_start()
-                        .gap_1()
+                        .items_center()
+                        .gap_2()
                         .min_h(px(44.0))
                         .w_full()
                         .px_3()
                         .py_2()
-                        .rounded(px(8.0))
+                        .rounded(px(12.0))
                         .border_1()
                         .border_color(paleta.borde())
-                        .bg(theme::hex(paleta.bg_surface))
+                        .bg(theme::hex(paleta.bg_surface_elevated))
                         .cursor(gpui_kit::CursorStyle::PointingHand)
                         .id("paso3-salida")
                         .shadow(paleta.sombra_control())
@@ -855,15 +910,14 @@ impl PrismaApp {
                                 cx.notify();
                             });
                         })
+                        .child(div().flex_none().child(Icon::new(IconName::FolderInput).size(px(16.0))))
                         .child(
                             div()
-                                .flex()
-                                .flex_row()
-                                .items_center()
-                                .gap_2()
+                                .flex_1()
+                                .min_w_0()
+                                .truncate()
                                 .text_size(px(11.5))
                                 .text_color(theme::hex(paleta.text_main))
-                                .child(IconName::FolderOpen)
                                 .child(carpeta),
                         ),
                 )
@@ -1389,6 +1443,7 @@ impl PrismaApp {
 
         let porcentaje = self.slider.clamp(0.0, 1.0);
         let ancho_cortado = ancho * porcentaje;
+        let hay_resultado = mejorada.is_some();
 
         // Capa base: el original a tamaño completo.
         let base = div()
@@ -1396,68 +1451,106 @@ impl PrismaApp {
             .inset_0()
             .child(img(original).w_full().h_full());
 
-        // Capa recortada: la versión mejorada, revelada hasta el divisor.
+        // La versión mejorada se revela a la derecha del divisor.
         let mut recortada = div()
             .absolute()
-            .left_0()
+            .left(ancho_cortado)
             .top_0()
             .bottom_0()
-            .w(ancho_cortado)
+            .right_0()
             .overflow_hidden();
         if let Some(ruta) = mejorada {
             recortada = recortada.child(
                 div()
                     .absolute()
-                    .left_0()
+                    .left(-ancho_cortado)
                     .top_0()
                     .child(img(ruta).w(ancho).h(alto)),
             );
         }
 
+        const GRUPO_DIVISOR: &str = "comparador-divisor";
+        let lado_asa = px(40.0);
+        let margen_asa = px(4.0);
+        let izquierda_asa = (offset_x + ancho_cortado - lado_asa / 2.0)
+            .min(vp_w - lado_asa - margen_asa)
+            .max(margen_asa)
+            - offset_x;
+        let izquierda_divisor = (ancho_cortado - px(1.5))
+            .max(px(0.0))
+            .min((ancho - px(3.0)).max(px(0.0)));
+        let color_activo = theme::hex(paleta.accent_cyan);
         let divisor = div()
             .absolute()
             .top_0()
             .bottom_0()
-            .left(ancho_cortado)
+            .left(izquierda_divisor - izquierda_asa)
             .w(px(3.0))
-            .bg(rgb(paleta.on_overlay))
-            .shadow(paleta.resplandor(paleta.shadow, 0.35, 8.0));
+            .bg(theme::hexa(paleta.shadow, 0.72))
+            .child(
+                div()
+                    .h_full()
+                    .ml(px(1.0))
+                    .w(px(1.0))
+                    .bg(if self.arrastrando {
+                        color_activo
+                    } else {
+                        theme::hexa(paleta.on_overlay, 0.9)
+                    })
+                    .group_hover(GRUPO_DIVISOR, move |s| s.bg(color_activo)),
+            );
 
-        // El asa se centra sobre el divisor: se descuadra media unidad para
-        // compensar el radio del círculo.
+        // El tirador queda fuera del recorte de la imagen para que se pueda
+        // agarrar entero incluso con el divisor en los extremos.
+        let fondo_asa_activo = theme::hex(paleta.primary_hover);
         let asa = div()
             .absolute()
-            .top_0()
-            .bottom_0()
-            .left(ancho_cortado - px(19.0))
-            .w(px(38.0))
+            .top((alto - lado_asa) / 2.0)
+            .left_0()
+            .size(lado_asa)
+            .rounded(px(12.0))
+            .bg(if self.arrastrando {
+                fondo_asa_activo
+            } else {
+                theme::hex(paleta.primary)
+            })
+            .border_1()
+            .border_color(theme::hexa(paleta.on_overlay, 0.45))
+            .shadow(paleta.sombra_control())
+            .group_hover(GRUPO_DIVISOR, move |s| {
+                s.bg(fondo_asa_activo)
+                    .border_color(color_activo)
+                    .shadow(paleta.resplandor(paleta.accent_cyan, 0.35, 14.0))
+            })
             .flex()
             .items_center()
             .justify_center()
             .child(
-                div()
-                    .size(px(38.0))
-                    .rounded_full()
-                    .bg(theme::hex(paleta.primary))
-                    .border_2()
-                    .border_color(theme::hexa(paleta.on_overlay, 0.85))
-                    .shadow(paleta.sombra_accion(self.arrastrando))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .child(
-                        div()
-                            .size(px(12.0))
-                            .rounded_full()
-                            .bg(rgb(paleta.on_overlay)),
-                    ),
+                svg()
+                    .path("icons/prisma-comparar.svg")
+                    .size(px(22.0))
+                    .text_color(theme::hex(paleta.on_accent)),
             );
+
+        let control = div()
+            .absolute()
+            .top_0()
+            .bottom_0()
+            .left(izquierda_asa + lado_asa / 2.0)
+            .w(lado_asa)
+            .group(GRUPO_DIVISOR)
+            .child(divisor)
+            .child(asa);
 
         // Zona interactiva: arrastrar el divisor.
         let zona = div()
             .absolute()
-            .inset_0()
+            .top_0()
+            .bottom_0()
+            .left(-lado_asa / 2.0)
+            .right(-lado_asa / 2.0)
             .cursor(gpui_kit::CursorStyle::ResizeLeftRight)
+            .child(control)
             .on_mouse_down(MouseButton::Left, {
                 let entidad = entidad.clone();
                 move |evento, _, cx| {
@@ -1489,6 +1582,17 @@ impl PrismaApp {
                         cx.notify();
                     });
                 }
+            })
+            .on_mouse_up_out(MouseButton::Left, {
+                let entidad = entidad.clone();
+                move |_, _, cx| {
+                    entidad.update(cx, |this, cx| {
+                        if this.arrastrando {
+                            this.arrastrando = false;
+                            cx.notify();
+                        }
+                    });
+                }
             });
 
         let escala = self.escala;
@@ -1499,7 +1603,7 @@ impl PrismaApp {
             .min_h_0()
             .flex_col()
             .gap_2()
-            .child(self.barra_comparador())
+            .child(self.barra_comparador(entidad))
             .child(
                 div()
                     .relative()
@@ -1516,14 +1620,17 @@ impl PrismaApp {
                             .top(offset_y)
                             .w(ancho)
                             .h(alto)
-                            .rounded(px(theme::RADIUS_MD))
-                            .shadow(paleta.sombra_elevada())
-                            .overflow_hidden()
-                            .child(base)
-                            .child(recortada)
-                            .child(divisor)
-                            .child(asa)
-                            .child(zona),
+                            .child(
+                                div()
+                                    .absolute()
+                                    .inset_0()
+                                    .rounded(px(theme::RADIUS_MD))
+                                    .shadow(paleta.sombra_elevada())
+                                    .overflow_hidden()
+                                    .child(base)
+                                    .when(hay_resultado, |imagen| imagen.child(recortada)),
+                            )
+                            .when(hay_resultado, |marco| marco.child(zona)),
                     )
                     // Distintivos: original arriba a la izquierda y resultado
                     // abajo a la derecha, sin ocupar la misma franja.
@@ -1541,10 +1648,11 @@ impl PrismaApp {
     }
 
     /// Barra de herramientas del comparador.
-    fn barra_comparador(&self) -> impl IntoElement {
+    fn barra_comparador(&self, entidad: &Entity<PrismaApp>) -> impl IntoElement {
         let paleta = self.tokens();
         let (w, h) = self.dimensiones.unwrap_or((0, 0));
         let escala = self.escala;
+        let cambiar = entidad.clone();
 
         div()
             .flex()
@@ -1565,10 +1673,6 @@ impl PrismaApp {
                 &format!("{w}×{h} px"),
                 paleta.text_muted,
             ))
-            .child(chip(
-                &format!("{escala}x • {}", self.modelo.nombre),
-                paleta.accent_emerald,
-            ))
             .child(match &self.resultado {
                 Some(resultado) => chip_con_icon(
                     IconName::Clock,
@@ -1581,26 +1685,50 @@ impl PrismaApp {
                 ),
             })
             .child(div().flex_1())
-            .child(
-                // La ruta se recorta: en la interfaz original cabía en 500 px con
-                // tipografía monoespaciada y se truncaba en el borde.
-                div()
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .gap_2()
-                    .min_w_0()
-                    .max_w(px(500.0))
-                    .text_size(px(11.0))
-                    .text_color(theme::hex(paleta.text_muted))
-                    .truncate()
-                    .child(match &self.resultado {
-                        Some(resultado) => {
-                            format!("Guardado en: {}", resultado.ruta_salida.display())
-                        }
-                        None => "💡 Listo para procesar: selecciona tu modelo y escala en el panel izquierdo y pulsa Upscayl! 🚀".to_string(),
-                    }),
-            )
+            .when_some(self.resultado.as_ref(), |barra, resultado| {
+                barra.child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap_2()
+                        .min_w_0()
+                        .max_w(px(500.0))
+                        .text_size(px(11.0))
+                        .text_color(theme::hex(paleta.text_muted))
+                        .truncate()
+                        .child(format!("Guardado en: {}", resultado.ruta_salida.display())),
+                )
+            })
+            .when(self.resultado.is_none(), |barra| {
+                barra.child(
+                    div()
+                        .id("cambiar-imagen")
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap_2()
+                        .flex_shrink_0()
+                        .whitespace_nowrap()
+                        .px_3()
+                        .py(px(6.0))
+                        .rounded(px(8.0))
+                        .border_1()
+                        .border_color(paleta.borde())
+                        .bg(theme::hex(paleta.bg_surface_elevated))
+                        .text_size(px(12.0))
+                        .font_weight(gpui::FontWeight::MEDIUM)
+                        .text_color(theme::hex(paleta.text_main))
+                        .cursor(gpui_kit::CursorStyle::PointingHand)
+                        .hover(resaltar_control(paleta))
+                        .active(presionar_control(paleta))
+                        .on_click(move |_, _, cx| {
+                            cambiar.update(cx, |this, cx| this.seleccionar_imagen(cx));
+                        })
+                        .child(IconName::FolderOpen)
+                        .child("Cambiar imagen"),
+                )
+            })
     }
 
     /// Selector de modelos, equivalente a `components/ModelSelectModal.tsx`.

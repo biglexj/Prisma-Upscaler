@@ -17,9 +17,9 @@ En estos criterios comunes, aplicar las bases vigentes enlazadas en lugar de cop
 
 ## Alcance del proyecto
 
-- Suite de super-resolución de imágenes: GUI de escritorio (Tauri v2 + React 19), CLI en Rust y servidor Axum para Linux con GPU NVIDIA.
-- Stack: `rust`, `react`, `tauri`, `axum`. Motores NCNN Vulkan (modelos descargados) y NIS / AMD FSR 1 (sin modelos).
-- Licencia MIT; autoría `biglexj` (2026). Diálogo «Acerca de» ya implementado en `desktop/src/components/SettingsModal.tsx`.
+- Suite de super-resolución con GUI de escritorio en GPUI (`desktop-gpui/`), CLI en Rust y servidor Axum para Linux con GPU NVIDIA. El desarrollo de la interfaz continúa en GPUI.
+- Tauri v2 y React 19 corresponden a la interfaz anterior en `desktop/`. La rama local `v-tauri` conserva el punto publicado como `v1.0.2`. El empaquetado oficial todavía usa Tauri.
+- Motores NCNN Vulkan (modelos descargados) y NIS / AMD FSR 1 (sin modelos). Licencia MIT, autoría `biglexj` (2026).
 
 ## Módulos de Core aplicables
 

@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use prisma_upscaler_processing::ncnn::Upscaler;
 use prisma_upscaler_processing::{Engine, process};
 
-use crate::models::Modelo;
+use crate::{config::PLANTILLA_NOMBRE_PREDETERMINADA, models::Modelo};
 
 /// Resultado de una inferencia completada.
 #[derive(Clone)]
@@ -82,13 +82,82 @@ pub fn carpeta_salida(entrada: &Path) -> PathBuf {
         .unwrap_or_else(|| std::env::temp_dir())
 }
 
-/// Nombre del archivo de salida, con el mismo criterio que la GUI de Tauri.
-pub fn nombre_salida(entrada: &Path, modelo: &Modelo, escala: u32) -> String {
-    let stem = entrada
+pub fn nombre_salida(entrada: &Path, modelo: &str, escala: u32, plantilla: &str) -> String {
+    let nombre = entrada
         .file_stem()
-        .map(|s| s.to_string_lossy().into_owned())
-        .unwrap_or_else(|| "imagen".to_string());
-    format!("{stem}_upscaled_{}_{escala}x.png", modelo.id)
+        .unwrap_or(std::ffi::OsStr::new("imagen"));
+    let nombre = nombre.to_string_lossy();
+    let escala = escala.to_string();
+    let renderizar = |plantilla: &str| {
+        let mut resultado = String::new();
+        for parte in plantilla.split_inclusive('}') {
+            let Some((literal, marcador)) = parte.rsplit_once('{') else {
+                resultado.push_str(parte);
+                continue;
+            };
+            resultado.push_str(literal);
+            match marcador.to_ascii_lowercase().as_str() {
+                "nombre}" => resultado.push_str(&nombre),
+                "escala}" => resultado.push_str(&escala),
+                "modelo}" => resultado.push_str(modelo),
+                _ => {
+                    resultado.push('{');
+                    resultado.push_str(marcador);
+                }
+            }
+        }
+        let seguro = resultado.replace(|c: char| c.is_control() || "<>:\"/\\|?*".contains(c), "_");
+        seguro
+            .trim_matches(|c: char| c == '.' || c.is_whitespace())
+            .to_string()
+    };
+    let mut nombre = renderizar(plantilla);
+    if nombre.is_empty() {
+        nombre = renderizar(PLANTILLA_NOMBRE_PREDETERMINADA);
+    }
+    let base = nombre
+        .split('.')
+        .next()
+        .unwrap_or_default()
+        .trim_end()
+        .to_ascii_uppercase();
+    if matches!(base.as_str(), "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$")
+        || ["COM", "LPT"].iter().any(|prefijo| {
+            base.strip_prefix(prefijo).is_some_and(|n| {
+                ["1", "2", "3", "4", "5", "6", "7", "8", "9", "¹", "²", "³"].contains(&n)
+            })
+        })
+    {
+        nombre.insert(0, '_');
+    }
+    format!("{nombre}.png")
+}
+
+pub fn ruta_salida(
+    entrada: &Path,
+    carpeta: Option<&Path>,
+    modelo: &Modelo,
+    escala: u32,
+    plantilla: &str,
+) -> PathBuf {
+    carpeta
+        .map(PathBuf::from)
+        .unwrap_or_else(|| carpeta_salida(entrada))
+        .join(nombre_salida(entrada, modelo.id.as_ref(), escala, plantilla))
+}
+
+pub fn clave_ruta(ruta: &Path) -> String {
+    let absoluta = ruta.canonicalize().or_else(|_| {
+        let padre = ruta.parent().unwrap_or_else(|| Path::new("."));
+        padre
+            .canonicalize()
+            .map(|padre| padre.join(ruta.file_name().unwrap_or_default()))
+    });
+    absoluta
+        .as_deref()
+        .unwrap_or(ruta)
+        .to_string_lossy()
+        .to_lowercase()
 }
 
 /// Ejecuta el escalado. Es asíncrona porque el motor NCNN es asíncrono y los
@@ -101,20 +170,22 @@ pub async fn escalar(
     opciones: &crate::config::Preferencias,
     token: &str,
 ) -> Result<Resultado, String> {
+    let salida = ruta_salida(entrada, carpeta, modelo, escala, &opciones.plantilla_nombre);
+    if clave_ruta(entrada) == clave_ruta(&salida) {
+        return Err(
+            "La plantilla de nombre sobrescribiría la imagen original. Cámbiala en Preferencias."
+                .into(),
+        );
+    }
     if opciones.modo == crate::config::Modo::Remoto {
-        return crate::servicios::escalar_remoto(entrada, carpeta, modelo, escala, opciones, token)
+        return crate::servicios::escalar_remoto(entrada, &salida, modelo, escala, opciones, token)
             .await;
     }
     let inicio = std::time::Instant::now();
 
-    let destino_dir = match carpeta {
-        Some(dir) => dir.to_path_buf(),
-        None => carpeta_salida(entrada),
-    };
-    std::fs::create_dir_all(&destino_dir)
+    let destino_dir = salida.parent().unwrap_or_else(|| Path::new("."));
+    std::fs::create_dir_all(destino_dir)
         .map_err(|e| format!("No se pudo crear la carpeta de salida: {e}"))?;
-
-    let salida = destino_dir.join(nombre_salida(entrada, modelo, escala));
 
     match modelo.motor {
         // Escaladores por shader (NIS, FSR 1): sin ejecutable ni modelos.
@@ -154,10 +225,16 @@ pub async fn escalar(
             }
 
             let upscaler = Upscaler::new(binario, modelos, 0, 600);
+            let temporal = tempfile::tempdir_in(destino_dir)
+                .map_err(|e| format!("No se pudo preparar la carpeta de salida: {e}"))?;
+            let png = std::path::absolute(temporal.path().join("resultado.png"))
+                .map_err(|e| format!("No se pudo preparar la ruta de salida: {e}"))?;
             upscaler
-                .upscale(entrada, &salida, escala, modelo.id.as_ref())
+                .upscale(entrada, &png, escala, modelo.id.as_ref())
                 .await
                 .map_err(|e| format!("{e}"))?;
+            std::fs::rename(png, &salida)
+                .map_err(|e| format!("No se pudo guardar el resultado: {e}"))?;
 
             Ok(Resultado {
                 ruta_salida: salida,
@@ -201,4 +278,31 @@ pub fn ruta_previa(archivo: &str) -> Option<PathBuf> {
 /// Motor de un modelo, para las etiquetas de la interfaz.
 pub fn motor_de(modelo: &Modelo) -> Option<Engine> {
     modelo.motor
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn genera_nombres_predeterminados_y_personalizados_validos_en_windows() {
+        let entrada = Path::new("foto.verano.jpg");
+        assert_eq!(
+            nombre_salida(entrada, "nis", 4, PLANTILLA_NOMBRE_PREDETERMINADA),
+            "foto.verano-prisma-upscaler-x4.png",
+        );
+        assert_eq!(
+            nombre_salida(entrada, "nis", 2, "../{NOMBRE}-{modelo}-{escala}"),
+            "_foto.verano-nis-2.png",
+        );
+        assert_eq!(
+            nombre_salida(Path::new("foto-{escala}.jpg"), "nis", 2, "{nombre}-x{escala}"),
+            "foto-{escala}-x2.png",
+        );
+        assert_eq!(nombre_salida(entrada, "nis", 2, "COM1"), "_COM1.png");
+        assert_eq!(
+            nombre_salida(entrada, "nis", 2, " ... "),
+            "foto.verano-prisma-upscaler-x2.png",
+        );
+    }
 }

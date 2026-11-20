@@ -1,13 +1,13 @@
-# 🚀 Prisma Upscaler — v1.0.2
+# 🚀 Prisma Upscaler — v2.0.0
 
 <div align="center">
 
 **Suite de super-resolución e inferencia neuronal de imágenes con aceleración por GPU local (NVIDIA, AMD Radeon e Intel Vulkan) o nodo remoto dedicado (Linux Axum) y clientes nativos para Windows.**
 
-[![Version](https://img.shields.io/badge/version-1.0.2-6366f1.svg?style=flat-square)](https://github.com/biglexj/prisma-upscaler/releases)
+[![Version](https://img.shields.io/badge/version-2.0.0-00C9B9.svg?style=flat-square)](https://github.com/biglexj/Prisma-Upscaler/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](LICENSE)
-[![Platform: Windows & Linux](https://img.shields.io/badge/Platform-Windows%2011%20%7C%20Linux%20NVIDIA%20%7C%20AMD%20Radeon-0078d4.svg?style=flat-square)](https://github.com/biglexj/prisma-upscaler)
-[![Tech Stack](https://img.shields.io/badge/Stack-Tauri%20v2%20%7C%20React%2019%20%7C%20Rust%20Axum%20%7C%20NCNN%20Vulkan-orange.svg?style=flat-square)](https://github.com/biglexj/prisma-upscaler)
+[![Platform: Windows & Linux](https://img.shields.io/badge/Platform-Windows%2011%20%7C%20Linux%20NVIDIA%20%7C%20AMD%20Radeon-0078d4.svg?style=flat-square)](https://github.com/biglexj/Prisma-Upscaler)
+[![Tech Stack](https://img.shields.io/badge/Stack-Rust%20%7C%20GPUI%20%7C%20Axum%20%7C%20NCNN%20Vulkan-orange.svg?style=flat-square)](https://github.com/biglexj/Prisma-Upscaler)
 
 [Novedades](RELEASE_NOTES.md) • [Descargar](https://github.com/biglexj/prisma-upscaler/releases) • [Hoja de Ruta](ROADMAP.md) • [Apoyar el Proyecto](https://www.biglexj.com/donaciones)
 
@@ -55,7 +55,7 @@ para compilación, dependencias, comandos, límites y evidencia de pruebas.
 1. **⚡ Motor Local Vulkan Nativo (1-Clic):** Procesa directamente en tu PC mediante aceleración por hardware Vulkan. Compatible de forma universal con GPUs **NVIDIA**, **AMD Radeon** (incluyendo iGPUs como Radeon 780M / 680M con tiling adaptativo de memoria segura) e **Intel Graphics**, sin dependencias complejas de Python.
 2. **🌐 Servidor Dedicado / Nodo Remoto (Linux Axum):** Permite desacoplar el trabajo pesado de inferencia delegándolo de forma transparente a una laptop o nodo secundario equipado con GPU NVIDIA bajo Linux, protegiendo tu estación de trabajo de estrés térmico y saturación de VRAM.
 
-Incluye una aplicación de escritorio nativa para Windows (Tauri v2 + React 19), una herramienta CLI de línea de comandos en Rust para automatizaciones y un microservicio asíncrono en Axum protegido por un semáforo de concurrencia unitario.
+Incluye una aplicación de escritorio para Windows, una CLI en Rust para automatizaciones y un servicio asíncrono en Axum. El desarrollo de la aplicación de escritorio continúa en GPUI. La versión estable v1.0.2 usa Tauri v2 y React 19.
 
 ---
 
@@ -158,7 +158,8 @@ Prisma Upscaler implementa la interfaz universal de tareas mediante Mise:
 
 | Tarea | Propósito |
 |---|---|
-| `mise dev` | Iniciar entorno de desarrollo (`desktop` con Tauri v2). |
+| `mise dev` o `mise dev gpui` | Iniciar la interfaz GPUI en desarrollo (`desktop-gpui`). |
+| `mise dev tauri` | Iniciar la interfaz anterior de Tauri (`desktop`). |
 | `mise build` | Compilar frontend web y binarios Cargo sin generar instaladores. |
 | `mise release` | Generar instaladores oficiales (GUI y CLI) en `release/` sin publicar. |
 | `mise publish` | Publicar en GitHub Releases y sincronizar ficha en Aurora (`--plan` y `--check` sin escritura). |

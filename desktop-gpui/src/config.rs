@@ -6,6 +6,8 @@ use std::{
     path::{Path, PathBuf},
 };
 
+pub const PLANTILLA_NOMBRE_PREDETERMINADA: &str = "{nombre}-prisma-upscaler-x{escala}";
+
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum Modo {
@@ -18,7 +20,9 @@ pub enum Modo {
 #[serde(default)]
 pub struct Preferencias {
     pub tema: String,
+    pub modo_color: theme::ModoColor,
     pub efectos: bool,
+    pub plantilla_nombre: String,
     pub modo: Modo,
     pub servidor: String,
     pub directorio_motor: Option<PathBuf>,
@@ -26,8 +30,10 @@ pub struct Preferencias {
 impl Default for Preferencias {
     fn default() -> Self {
         Self {
-            tema: theme::CLASICO.id.into(),
+            tema: "aurora".into(),
+            modo_color: theme::ModoColor::Automatico,
             efectos: true,
+            plantilla_nombre: PLANTILLA_NOMBRE_PREDETERMINADA.into(),
             modo: Modo::Local,
             servidor: "http://localhost:8085".into(),
             directorio_motor: None,
@@ -36,15 +42,20 @@ impl Default for Preferencias {
 }
 impl Preferencias {
     pub fn tokens(&self) -> theme::Tokens {
-        let mut tokens = theme::buscar(&self.tema).unwrap_or(&theme::CLASICO).tokens;
+        let mut tokens = theme::resolver(&self.tema, self.modo_color).tokens;
         tokens.efectos = self.efectos;
         tokens
     }
     pub fn validar(&mut self) -> Result<(), String> {
-        if theme::buscar(&self.tema).is_none() {
+        if !theme::familia_valida(&self.tema) {
             return Err("El tema guardado ya no está disponible.".into());
         }
+        self.tema = theme::normalizar_familia(&self.tema).into();
         self.servidor = normalizar_servidor(&self.servidor)?;
+        self.plantilla_nombre = match self.plantilla_nombre.trim() {
+            "" => PLANTILLA_NOMBRE_PREDETERMINADA.into(),
+            plantilla => plantilla.into(),
+        };
         Ok(())
     }
 }
@@ -193,13 +204,20 @@ mod tests {
     fn persiste_preferencias_y_reporta_archivos_invalidos() {
         let temp = tempfile::tempdir().unwrap();
         let ruta = temp.path().join("settings.json");
-        assert_eq!(cargar_desde(&ruta).unwrap().tema, theme::CLASICO.id);
+        fs::write(&ruta, br#"{"efectos":false}"#).unwrap();
+        assert_eq!(
+            cargar_desde(&ruta).unwrap().plantilla_nombre,
+            PLANTILLA_NOMBRE_PREDETERMINADA,
+        );
         let mut preferencias = Preferencias::default();
         preferencias.efectos = false;
         preferencias.modo = Modo::Remoto;
         preferencias.servidor = "https://localhost:9000".into();
+        preferencias.plantilla_nombre = " {nombre}-mejorada-x{escala} ".into();
         guardar_en(&preferencias, &ruta).unwrap();
-        assert!(!cargar_desde(&ruta).unwrap().efectos);
+        let cargadas = cargar_desde(&ruta).unwrap();
+        assert!(!cargadas.efectos);
+        assert_eq!(cargadas.plantilla_nombre, "{nombre}-mejorada-x{escala}");
         preferencias.efectos = true;
         guardar_en(&preferencias, &ruta).unwrap();
         assert!(cargar_desde(&ruta).unwrap().efectos);

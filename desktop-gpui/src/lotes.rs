@@ -49,14 +49,12 @@ pub fn listar(carpeta: &Path) -> Result<Vec<PathBuf>, String> {
         let imagen = ruta.extension().and_then(|e| e.to_str()).is_some_and(|e| {
             ["png", "jpg", "jpeg", "webp"].contains(&e.to_ascii_lowercase().as_str())
         });
-        if ruta.is_file()
-            && imagen
-            && !ruta
-                .file_stem()
-                .unwrap_or_default()
-                .to_string_lossy()
-                .contains("_upscaled_")
-        {
+        let nombre = ruta.file_stem().unwrap_or_default().to_string_lossy();
+        let es_resultado = nombre.contains("_upscaled_")
+            || nombre.rsplit_once("-prisma-upscaler-x").is_some_and(|(_, escala)| {
+                !escala.is_empty() && escala.bytes().all(|c| c.is_ascii_digit())
+            });
+        if ruta.is_file() && imagen && !es_resultado {
             rutas.push(ruta);
         }
     }
@@ -68,15 +66,18 @@ fn destinos_unicos(
     carpeta: Option<&Path>,
     modelo: &crate::models::Modelo,
     escala: u32,
+    plantilla: &str,
 ) -> Result<(), String> {
+    let originales: HashSet<_> = entradas.iter().map(|ruta| engine::clave_ruta(ruta)).collect();
     let mut vistos = HashSet::new();
     for entrada in entradas {
-        let destino = carpeta
-            .map(PathBuf::from)
-            .unwrap_or_else(|| engine::carpeta_salida(entrada))
-            .join(engine::nombre_salida(entrada, modelo, escala));
-        if !vistos.insert(destino.to_string_lossy().to_ascii_lowercase()) {
-            return Err("Hay imágenes que producirían el mismo archivo de salida. Cambia sus nombres antes de procesar el lote.".into());
+        let destino = engine::ruta_salida(entrada, carpeta, modelo, escala, plantilla);
+        let clave = engine::clave_ruta(&destino);
+        if originales.contains(&clave) {
+            return Err("La plantilla de nombre sobrescribiría una imagen del lote. Cámbiala en Preferencias.".into());
+        }
+        if !vistos.insert(clave) {
+            return Err("Hay imágenes que producirían el mismo archivo de salida. Cambia la plantilla en Preferencias o renombra las imágenes.".into());
         }
     }
     Ok(())
@@ -150,6 +151,7 @@ impl PrismaApp {
             self.carpeta.as_deref(),
             &self.modelo,
             self.escala,
+            &self.preferencias.plantilla_nombre,
         ) {
             self.error = Some(error);
             cx.notify();
@@ -529,10 +531,17 @@ impl PrismaApp {
 #[cfg(test)]
 mod tests {
     use super::{destinos_unicos, listar};
+    use crate::config::PLANTILLA_NOMBRE_PREDETERMINADA;
     #[test]
     fn seleccion_excluye_resultados_y_no_baja_a_subcarpetas() {
         let dir = tempfile::tempdir().unwrap();
-        for nombre in ["b.JPG", "a.png", "foto_upscaled_model_2x.png", "texto.txt"] {
+        for nombre in [
+            "b.JPG",
+            "a.png",
+            "foto_upscaled_model_2x.png",
+            "foto-prisma-upscaler-x4.png",
+            "texto.txt",
+        ] {
             std::fs::write(dir.path().join(nombre), b"test").unwrap();
         }
         std::fs::create_dir(dir.path().join("sub")).unwrap();
@@ -554,7 +563,8 @@ mod tests {
                 &[dir.path().join("foto.jpg"), dir.path().join("foto.png")],
                 None,
                 &modelo,
-                2
+                2,
+                PLANTILLA_NOMBRE_PREDETERMINADA,
             )
             .is_err()
         );
@@ -563,9 +573,21 @@ mod tests {
                 &[dir.path().join("a.jpg"), dir.path().join("b.png")],
                 None,
                 &modelo,
-                2
+                2,
+                PLANTILLA_NOMBRE_PREDETERMINADA,
             )
             .is_ok()
+        );
+        assert!(
+            destinos_unicos(
+                &[dir.path().join("a.jpg"), dir.path().join("a-mejorada.png")],
+                None,
+                &modelo,
+                2,
+                "{nombre}-mejorada",
+            )
+            .unwrap_err()
+            .contains("sobrescribiría")
         );
     }
 }

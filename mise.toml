@@ -3,7 +3,7 @@
 
 [tasks.dev]
 raw_args = true
-description = "Ejecutar Prisma Upscaler en desarrollo (Tauri v2 + Vite en desktop/)"
+description = "Ejecutar Prisma Upscaler GPUI en desarrollo (usa el argumento tauri para Tauri)"
 file = "scripts/mise-task.ts"
 
 [tasks.build]

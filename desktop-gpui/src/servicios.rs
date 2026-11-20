@@ -4,7 +4,7 @@ use serde::Deserialize;
 use std::{
     fs,
     io::{Read, Write},
-    path::{Path, PathBuf},
+    path::Path,
     time::{Duration, Instant},
 };
 
@@ -296,6 +296,9 @@ pub struct Salud {
     pub version: String,
     pub engine_ready: bool,
     pub models_ready: bool,
+    /// Identificador de la GPU del servidor remoto, cuando lo publica.
+    #[serde(default)]
+    pub gpu_id: Option<i32>,
 }
 pub async fn comprobar_servidor(url: &str) -> Result<Salud, String> {
     let base = crate::config::normalizar_servidor(url)?;
@@ -320,7 +323,7 @@ pub async fn comprobar_servidor(url: &str) -> Result<Salud, String> {
 }
 pub async fn escalar_remoto(
     entrada: &Path,
-    carpeta: Option<&Path>,
+    salida: &Path,
     modelo: &Modelo,
     escala: u32,
     opciones: &Preferencias,
@@ -396,14 +399,19 @@ pub async fn escalar_remoto(
     if imagen.width() != ancho * escala || imagen.height() != alto * escala {
         return Err("El resultado del servidor no corresponde a la escala solicitada.".into());
     }
-    let carpeta = carpeta
-        .map(PathBuf::from)
-        .unwrap_or_else(|| crate::engine::carpeta_salida(entrada));
-    fs::create_dir_all(&carpeta).map_err(|e| e.to_string())?;
-    let salida = carpeta.join(crate::engine::nombre_salida(entrada, modelo, escala));
-    fs::write(&salida, bytes).map_err(|e| format!("No se pudo guardar el resultado: {e}"))?;
+    let carpeta = salida.parent().unwrap_or_else(|| Path::new("."));
+    fs::create_dir_all(carpeta)
+        .map_err(|e| format!("No se pudo crear la carpeta de salida: {e}"))?;
+    let mut temporal = tempfile::NamedTempFile::new_in(carpeta)
+        .map_err(|e| format!("No se pudo preparar el archivo de salida: {e}"))?;
+    temporal
+        .write_all(&bytes)
+        .map_err(|e| format!("No se pudo escribir el resultado: {e}"))?;
+    temporal
+        .persist(salida)
+        .map_err(|e| format!("No se pudo guardar el resultado: {e}"))?;
     Ok(Resultado {
-        ruta_salida: salida,
+        ruta_salida: salida.to_path_buf(),
         duracion_seg: inicio.elapsed().as_secs_f64(),
         gpu: "Servidor remoto".into(),
     })
@@ -503,10 +511,12 @@ mod tests {
             .unwrap();
         let (url, hilo) = servidor_falso("200 OK", "image/png", png.into_inner());
         let mut opciones = Preferencias::default();
+        opciones.modo = crate::config::Modo::Remoto;
         opciones.servidor = url;
+        opciones.plantilla_nombre = "{nombre}-mejorada-x{escala}".into();
         let modelo = crate::models::modelo_por_defecto();
         let resultado = runtime()
-            .block_on(escalar_remoto(
+            .block_on(crate::engine::escalar(
                 &entrada,
                 None,
                 &modelo,
@@ -515,6 +525,7 @@ mod tests {
                 "token-de-prueba",
             ))
             .unwrap();
+        assert!(resultado.ruta_salida.ends_with("entrada-mejorada-x2.png"));
         assert_eq!(
             image::image_dimensions(&resultado.ruta_salida).unwrap(),
             (4, 4)
@@ -533,7 +544,7 @@ mod tests {
         opciones.servidor = url;
         assert!(
             runtime()
-                .block_on(escalar_remoto(&entrada, None, &modelo, 2, &opciones, ""))
+                .block_on(crate::engine::escalar(&entrada, None, &modelo, 2, &opciones, ""))
                 .is_err()
         );
         hilo.join().unwrap();
