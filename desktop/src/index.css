@@ -38,6 +38,88 @@
   --font-mono: 'JetBrains Mono', monospace;
 }
 
+/* Aurora Oscuro — Core Biglex v1.0.0 (Ely turquesa #00C9B9) */
+:root[data-theme="aurora-dark"] {
+  --bg-base: #020908;
+  --bg-surface: #071512;
+  --bg-surface-elevated: #0b1d18;
+  --bg-surface-hover: #10211c;
+  --bg-surface-active: #091713;
+
+  --border-subtle: #28453e;
+  --border-focus: #00c9b9;
+  --border-active: #00c9b9;
+
+  --primary: #00c9b9;
+  --primary-hover: #40dfd1;
+  --primary-glow: rgba(0, 201, 185, 0.30);
+
+  --accent-cyan: #00c9b9;
+  --text-main: #ffffff;
+  --text-muted: #c3dad3;
+  --text-dim: #93aaa3;
+}
+
+/* Aurora Claro — Core Biglex v1.0.0 (Ely turquesa #00C9B9) */
+:root[data-theme="aurora-light"] {
+  --bg-base: #fafffd;
+  --bg-surface: #f6fbf9;
+  --bg-surface-elevated: #eaf6f1;
+  --bg-surface-hover: #fbfefc;
+  --bg-surface-active: #deeee7;
+
+  --border-subtle: #c3dad3;
+  --border-focus: #00695f;
+  --border-active: #00695f;
+
+  --primary: #00c9b9;
+  --primary-hover: #40dfd1;
+  --primary-glow: rgba(0, 105, 95, 0.22);
+
+  --accent-cyan: #00695f;
+  --text-main: #000000;
+  --text-muted: #28453e;
+  --text-dim: #51665e;
+
+  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.08);
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.12);
+}
+
+:root[data-theme="aurora-dark"] .btn-primary,
+:root[data-theme="aurora-light"] .btn-primary {
+  color: #000000;
+}
+
+/* Prisma Clásico Claro — Variante clara de la paleta original */
+:root[data-theme="classic-light"] {
+  --bg-base: #f8faff;
+  --bg-surface: #f1f5fe;
+  --bg-surface-elevated: #e5ecfc;
+  --bg-surface-hover: #eef3fe;
+  --bg-surface-active: #dce6fa;
+
+  --border-subtle: #cbd5e1;
+  --border-focus: rgba(79, 70, 229, 0.55);
+  --border-active: #4f46e5;
+
+  --primary: #4f46e5;
+  --primary-hover: #4338ca;
+  --primary-glow: rgba(79, 70, 229, 0.25);
+
+  --accent-cyan: #0891b2;
+  --text-main: #0f172a;
+  --text-muted: #475569;
+  --text-dim: #64748b;
+
+  --shadow-sm: 0 2px 8px rgba(15, 23, 42, 0.08);
+  --shadow-md: 0 8px 24px rgba(15, 23, 42, 0.12);
+}
+
+:root[data-theme="classic-light"] .btn-primary,
+:root[data-theme="classic-dark"] .btn-primary {
+  color: #ffffff;
+}
+
 * {
   box-sizing: border-box;
   margin: 0;

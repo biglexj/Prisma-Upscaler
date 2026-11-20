@@ -4,8 +4,14 @@ import { Sidebar } from "../components/Sidebar";
 import { DropZone } from "../components/DropZone";
 import { ImageComparator } from "../components/ImageComparator";
 import { BatchView } from "../components/BatchView";
-import { SettingsModal } from "../components/SettingsModal";
+import { SettingsModal, SettingsTab } from "../components/SettingsModal";
+import { AboutModal } from "../components/AboutModal";
 import { UpdateModal } from "../components/UpdateModal";
+import {
+  applyThemePreference,
+  getSavedThemePreference,
+  subscribeSystemTheme,
+} from "../services/theme";
 import {
   AIModel,
   BatchItem,
@@ -82,6 +88,9 @@ export const App: React.FC = () => {
   const lastDroppedSigRef = useRef<string>("");
   const previewRequestRef = useRef(0);
 
+  // Estado de carga de imagen pesada
+  const [loadingImageName, setLoadingImageName] = useState<string | null>(null);
+
   // Cálculo automático de dimensiones de la imagen cargada
   useEffect(() => {
     if (!originalDataUrl) {
@@ -91,11 +100,13 @@ export const App: React.FC = () => {
     const img = new Image();
     img.onload = () => {
       setImageDimensions({ width: img.naturalWidth, height: img.naturalHeight });
+      setLoadingImageName(null);
     };
     img.onerror = () => {
       setImageDimensions(null);
       setOriginalDataUrl(null);
       setSelectedFilePath(null);
+      setLoadingImageName(null);
       setErrorMessage("El visor no pudo mostrar esta imagen. Prueba una copia convertida a PNG.");
     };
     img.src = originalDataUrl;
@@ -107,8 +118,21 @@ export const App: React.FC = () => {
 
   // Modales
   const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
+  const [settingsInitialTab, setSettingsInitialTab] = useState<SettingsTab>("preferences");
+  const [isAboutOpen, setIsAboutOpen] = useState<boolean>(false);
   const [isDraggingOver, setIsDraggingOver] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    const sync = () => applyThemePreference(getSavedThemePreference());
+    sync();
+    return subscribeSystemTheme(sync);
+  }, []);
+
+  const openSettingsTab = useCallback((tab: SettingsTab) => {
+    setSettingsInitialTab(tab);
+    setIsSettingsOpen(true);
+  }, []);
 
   // 1. Salud del servidor al arrancar y periódica
   const refreshHealth = useCallback(async (urlToTest?: string) => {
@@ -170,25 +194,30 @@ export const App: React.FC = () => {
     checkSilent();
   }, []);
 
-  const handleManualCheckUpdates = async () => {
+  const handleManualCheckUpdates = async (): Promise<
+    "available" | "up-to-date" | "error"
+  > => {
     setIsCheckingUpdate(true);
     try {
       const update = await checkForUpdates();
       if (update) {
         setAvailableUpdate(update);
         setShowUpdateModal(true);
+        return "available";
       } else {
         // Notificación Toast flotante centrada superior durante 4 segundos
         setUpdateToast(`✅ ¡Estás en la última versión oficial (v${APP_VERSION})!`);
         setTimeout(() => {
           setUpdateToast(null);
         }, 4000);
+        return "up-to-date";
       }
     } catch (err) {
       setUpdateToast("⚠️ No se pudo comprobar actualizaciones en este momento");
       setTimeout(() => {
         setUpdateToast(null);
       }, 4000);
+      return "error";
     } finally {
       setIsCheckingUpdate(false);
     }
@@ -209,6 +238,8 @@ export const App: React.FC = () => {
   // 4. Cargar archivo para vista previa individual
   const loadFileForPreview = useCallback(async (filePath: string) => {
     const requestId = ++previewRequestRef.current;
+    const fileName = filePath.split(/[\\/]/).pop() || "imagen";
+    setLoadingImageName(fileName);
     setOriginalDataUrl(null);
     setImageDimensions(null);
     setErrorMessage(null);
@@ -223,6 +254,7 @@ export const App: React.FC = () => {
     } catch (err) {
       if (requestId !== previewRequestRef.current) return;
       console.error("Error cargando vista previa de imagen:", err);
+      setLoadingImageName(null);
       setSelectedFilePath(null);
       setErrorMessage(`No se pudo abrir la imagen: ${String(err)}`);
     }
@@ -761,7 +793,9 @@ export const App: React.FC = () => {
       <Header
         serverHealth={serverHealth}
         serverUrl={serverUrl}
-        onOpenSettings={() => setIsSettingsOpen(true)}
+        onOpenSettings={() => openSettingsTab("preferences")}
+        onOpenEngineConfig={() => openSettingsTab("config")}
+        onOpenAbout={() => setIsAboutOpen(true)}
         onCheckUpdates={handleManualCheckUpdates}
         isCheckingUpdate={isCheckingUpdate}
       />
@@ -787,7 +821,7 @@ export const App: React.FC = () => {
           onStartUpscale={handleStartUpscale}
           isServerOnline={serverHealth?.status === "ready"}
           imageDimensions={imageDimensions}
-          onOpenSettings={() => setIsSettingsOpen(true)}
+          onOpenSettings={() => openSettingsTab("config")}
         />
 
         <main className="viewport-container">
@@ -814,6 +848,22 @@ export const App: React.FC = () => {
                 setBatchItems((prev) => prev.filter((item) => item.id !== id));
               }}
             />
+          ) : loadingImageName ? (
+            <div className="image-loading-state animate-fade-in">
+              <div className="image-loading-card">
+                <div className="image-loading-spinner">
+                  <div className="image-loading-ring" />
+                  <div className="image-loading-core" />
+                </div>
+                <div className="image-loading-text">
+                  <strong>Cargando imagen…</strong>
+                  <span title={loadingImageName}>{loadingImageName}</span>
+                </div>
+                <p className="image-loading-hint">
+                  Preparando vista previa de alta resolución
+                </p>
+              </div>
+            </div>
           ) : originalDataUrl ? (
             <ImageComparator
               originalSrc={originalDataUrl}
@@ -829,6 +879,7 @@ export const App: React.FC = () => {
               modelName={activeModelObj.name}
               dimensions={imageDimensions}
               onCopy={handleCopyActiveImage}
+              onSelectFile={handleSelectFile}
               onReset={() => {
                 previewRequestRef.current += 1;
                 setSelectedFilePath(null);
@@ -852,6 +903,7 @@ export const App: React.FC = () => {
       <SettingsModal
         isProcessing={isProcessing}
         isOpen={isSettingsOpen}
+        initialTab={settingsInitialTab}
         onClose={() => setIsSettingsOpen(false)}
         serverUrl={serverUrl}
         onSaveServerUrl={handleSaveServerUrl}
@@ -859,6 +911,11 @@ export const App: React.FC = () => {
         onSaveApiToken={handleSaveApiToken}
         serverHealth={serverHealth}
         onRefreshHealth={refreshHealth}
+      />
+
+      <AboutModal
+        isOpen={isAboutOpen}
+        onClose={() => setIsAboutOpen(false)}
         onCheckUpdates={handleManualCheckUpdates}
         isCheckingUpdate={isCheckingUpdate}
       />

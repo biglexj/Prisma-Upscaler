@@ -26,7 +26,9 @@ fn list_images_in_dir(dir_path: String) -> Result<Vec<String>, String> {
                         .file_name()
                         .and_then(|n| n.to_str())
                         .unwrap_or("");
-                    if !file_name.contains("_upscaled_") {
+                    if !file_name.contains("_upscaled_")
+                        && !file_name.to_lowercase().contains("-prisma-upscaler-x")
+                    {
                         results.push(entry_path.display().to_string());
                     }
                 }
@@ -547,12 +549,34 @@ pub struct LocalUpscaleResult {
     pub duration_secs: f64,
 }
 
+/// Convierte el nombre elegido por el usuario en un nombre de archivo seguro.
+/// Elimina caracteres no válidos en Windows y separadores de ruta; si queda
+/// vacío, recurre al nombre predeterminado.
+fn safe_output_stem(requested: Option<&str>, fallback: String) -> String {
+    let cleaned: String = requested
+        .unwrap_or("")
+        .chars()
+        .map(|c| match c {
+            '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*' => '_',
+            c if c.is_control() => '_',
+            c => c,
+        })
+        .collect();
+    let cleaned = cleaned.trim().trim_matches('.').trim().to_string();
+    if cleaned.is_empty() {
+        fallback
+    } else {
+        cleaned
+    }
+}
+
 #[tauri::command]
 async fn upscale_local_native(
     input_path: String,
     scale: u32,
     model: String,
     custom_output_dir: Option<String>,
+    output_stem: Option<String>,
 ) -> Result<LocalUpscaleResult, String> {
     if matches!(model.as_str(), "nis" | "fsr1" | "dlss-nr" | "rtx-video") {
         let engine = model
@@ -574,7 +598,11 @@ async fn upscale_local_native(
             .file_stem()
             .and_then(|s| s.to_str())
             .unwrap_or("imagen");
-        let output = output_dir.join(format!("{stem}_upscaled_{model}_{scale}x.png"));
+        let output_name = safe_output_stem(
+            output_stem.as_deref(),
+            format!("{stem}-prisma-upscaler-x{scale}"),
+        );
+        let output = output_dir.join(format!("{output_name}.png"));
         let start = std::time::Instant::now();
         let output_path = output.display().to_string();
         tokio::task::spawn_blocking(move || {
@@ -613,7 +641,14 @@ async fn upscale_local_native(
         .extension()
         .and_then(|e| e.to_str())
         .unwrap_or("png");
-    let out_file_name = format!("{}_upscaled_{}x.{}", file_stem, scale, ext);
+    let out_file_name = format!(
+        "{}.{}",
+        safe_output_stem(
+            output_stem.as_deref(),
+            format!("{}-prisma-upscaler-x{}", file_stem, scale)
+        ),
+        ext
+    );
 
     let out_dir = if let Some(ref custom) = custom_output_dir {
         PathBuf::from(custom)

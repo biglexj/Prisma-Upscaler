@@ -9,7 +9,6 @@ import {
   FileCheck,
   Maximize2,
   Scan,
-  X,
   Copy,
 } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
@@ -24,6 +23,7 @@ interface ImageComparatorProps {
   modelName: string;
   dimensions?: { width: number; height: number } | null;
   onCopy?: () => void;
+  onSelectFile: () => void;
   onReset: () => void;
 }
 
@@ -37,7 +37,7 @@ export const ImageComparator: React.FC<ImageComparatorProps> = ({
   modelName,
   dimensions,
   onCopy,
-  onReset,
+  onSelectFile,
 }) => {
   const isComparisonMode = Boolean(upscaledSrc && outputPath);
 
@@ -357,11 +357,10 @@ export const ImageComparator: React.FC<ImageComparatorProps> = ({
           ) : (
             <button
               type="button"
-              className="tool-btn secondary"
-              onClick={onReset}
-              title="Quitar imagen actual"
+              className="tool-btn"
+              onClick={onSelectFile}
             >
-              <X size={15} />
+              <FolderOpen size={15} />
               <span>Cambiar imagen</span>
             </button>
           )}
@@ -405,22 +404,30 @@ export const ImageComparator: React.FC<ImageComparatorProps> = ({
               />
             </div>
 
-            {/* Layer B: Imagen Escalada (Superpuesta y recortada con subpíxel perfecto) */}
+            {/* Layer B: Imagen Escalada (recortada en coordenadas del visor para coincidir siempre con la raya) */}
             <div
-              className="comparator-curtain-layer is-clipped"
               style={{
+                position: "absolute",
+                inset: 0,
+                pointerEvents: "none",
                 clipPath: `polygon(${sliderPosition}% 0, 100% 0, 100% 100%, ${sliderPosition}% 100%)`,
                 WebkitClipPath: `polygon(${sliderPosition}% 0, 100% 0, 100% 100%, ${sliderPosition}% 100%)`,
-                transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
-                transition: isPanning ? "none" : "transform 0.08s ease-out",
               }}
             >
-              <img
-                src={upscaledSrc}
-                alt="Upscaled"
-                draggable={false}
-                className={`comparator-img is-${fitMode}`}
-              />
+              <div
+                className="comparator-curtain-layer is-clipped"
+                style={{
+                  transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
+                  transition: isPanning ? "none" : "transform 0.08s ease-out",
+                }}
+              >
+                <img
+                  src={upscaledSrc}
+                  alt="Upscaled"
+                  draggable={false}
+                  className={`comparator-img is-${fitMode}`}
+                />
+              </div>
             </div>
 
             {/* Línea divisoria y tirador del comparador de Prisma */}
@@ -499,22 +506,17 @@ export const ImageComparator: React.FC<ImageComparatorProps> = ({
                 {outputPath}
               </span>
             </div>
-            <button type="button" className="new-image-link" onClick={onReset}>
+            <button type="button" className="new-image-link" onClick={onSelectFile}>
               Escalar otra imagen
             </button>
           </>
         ) : (
-          <>
-            <div className="footer-path-row">
-              <span className="footer-label">💡 Listo para procesar:</span>
-              <span className="footer-tip">
-                Selecciona tu modelo y escala en el panel izquierdo y pulsa Upscayl! 🚀
-              </span>
-            </div>
-            <button type="button" className="new-image-link" onClick={onReset}>
-              Elegir otra imagen
-            </button>
-          </>
+          <div className="footer-path-row">
+            <span className="footer-label">💡 Listo para procesar:</span>
+            <span className="footer-tip">
+              Selecciona tu modelo y escala en el panel izquierdo y pulsa Upscayl! 🚀
+            </span>
+          </div>
         )}
       </div>
     </div>

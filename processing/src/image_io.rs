@@ -110,12 +110,21 @@ pub fn preview(path: &Path) -> Result<(Vec<u8>, &'static str)> {
         bytes
     };
     let format = image::guess_format(&bytes).context("Formato de imagen no reconocido")?;
-    let decoded = decode_bytes(&bytes)?;
     match format {
-        ImageFormat::Png => Ok((bytes, "image/png")),
-        ImageFormat::Jpeg => Ok((bytes, "image/jpeg")),
-        ImageFormat::WebP => Ok((bytes, "image/webp")),
+        ImageFormat::Png | ImageFormat::Jpeg | ImageFormat::WebP => {
+            image::ImageReader::with_format(Cursor::new(&bytes), format)
+                .into_dimensions()
+                .context("La cabecera de la imagen no es válida")?;
+            let mime = match format {
+                ImageFormat::Png => "image/png",
+                ImageFormat::Jpeg => "image/jpeg",
+                ImageFormat::WebP => "image/webp",
+                _ => unreachable!(),
+            };
+            Ok((bytes, mime))
+        }
         _ => {
+            let decoded = decode_bytes(&bytes)?;
             let mut png = Cursor::new(Vec::new());
             decoded.write_to(&mut png, ImageFormat::Png)?;
             Ok((png.into_inner(), "image/png"))

@@ -72,13 +72,13 @@ export interface UpdateRelease {
   body: string;
 }
 
-export const APP_VERSION = "1.0.2";
-export const GITHUB_REPO = "biglexj/prisma-upscaler";
-export const OFFICIAL_SITE_URL = "https://www.biglexj.com/";
+export const APP_VERSION = "2.0.0";
+export const GITHUB_REPO = "biglexj/Prisma-Upscaler";
+export const OFFICIAL_SITE_URL = "https://biglexj.com/desarrollo/prisma-upscaler";
 export const DONATIONS_URL = "https://www.biglexj.com/donaciones";
 export const BUYMEACOFFEE_URL = "https://buymeacoffee.com/biglexj";
 export const AUTHOR_GITHUB_URL = "https://github.com/biglexj";
-export const REPO_URL = "https://github.com/biglexj/prisma-upscaler";
+export const REPO_URL = "https://github.com/biglexj/Prisma-Upscaler";
 export const OPENMODELDB_URL = "https://openmodeldb.info/";
 export const HUGGINGFACE_URL = "https://huggingface.co/models?pipeline_tag=image-to-image&sort=trending";
 export const DOCS_DEPLOYMENT_URL = "https://github.com/biglexj/prisma-upscaler/blob/main/docs/DEPLOYMENT_GUIDE.md";

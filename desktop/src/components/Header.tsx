@@ -1,11 +1,13 @@
 import React from "react";
 import { ServerHealth, APP_VERSION } from "../services/types";
-import { Sparkles, Settings, Activity, Cpu, RefreshCw } from "lucide-react";
+import { Settings, Activity, Cpu, RefreshCw, Info } from "lucide-react";
 
 interface HeaderProps {
   serverHealth: ServerHealth | null;
   serverUrl: string;
   onOpenSettings: () => void;
+  onOpenEngineConfig: () => void;
+  onOpenAbout: () => void;
   onCheckUpdates?: () => void;
   isCheckingUpdate?: boolean;
 }
@@ -14,6 +16,8 @@ export const Header: React.FC<HeaderProps> = ({
   serverHealth,
   serverUrl: _serverUrl,
   onOpenSettings,
+  onOpenEngineConfig,
+  onOpenAbout,
   onCheckUpdates,
   isCheckingUpdate,
 }) => {
@@ -57,7 +61,7 @@ export const Header: React.FC<HeaderProps> = ({
         {/* Status indicator */}
         <button
           className={`server-status-pill ${isOnline ? "online" : "offline"}`}
-          onClick={onOpenSettings}
+          onClick={onOpenEngineConfig}
           title="Ver estado del motor de IA y configuración"
         >
           <span className="status-dot" />
@@ -76,6 +80,15 @@ export const Header: React.FC<HeaderProps> = ({
               <Activity size={12} className="animate-spin" /> {serverHealth.active_jobs}
             </span>
           ) : null}
+        </button>
+
+        {/* About button */}
+        <button
+          className="icon-button"
+          onClick={onOpenAbout}
+          title="Acerca de Prisma Upscaler"
+        >
+          <Info size={18} />
         </button>
 
         {/* Settings button */}

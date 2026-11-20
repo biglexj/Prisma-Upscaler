@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { AIModel, ServerHealth, LocalEngineInfo, OptionalCommunityModel, APP_VERSION } from "./types";
+import { buildOutputStem, getSavedNameTemplate } from "./naming";
 
 /**
  * Los 5 modelos iniciales predeterminados oficiales:
@@ -298,11 +299,19 @@ export async function upscaleFile(
   if (isLocalAddress(cleanUrl)) {
     const local = await checkLocalEngine().catch(() => null);
     if (local && (local.installed || ["nis","fsr1","dlss-nr","rtx-video"].includes(model))) {
+      const originalName = filePath.split(/[\\/]/).pop() || "imagen";
+      const originalDot = originalName.lastIndexOf(".");
+      const originalStem = originalDot > 0 ? originalName.substring(0, originalDot) : originalName;
       const res = await invoke<{ output_path: string; duration_secs: number }>("upscale_local_native", {
         inputPath: filePath,
         scale,
         model,
         customOutputDir: customOutputDir || null,
+        outputStem: buildOutputStem(getSavedNameTemplate(), {
+          nombre: originalStem,
+          escala: scale,
+          modelo: model,
+        }),
       });
 
       return {
@@ -385,8 +394,11 @@ export async function upscaleFileWithServer(
   // 5. Determinar ruta de salida
   let outputPath: string;
   const stem = dotIndex > 0 ? fileName.substring(0, dotIndex) : fileName;
-  const engineSuffix = ["nis","fsr1","dlss-nr","rtx-video"].includes(model) ? `${model}_` : "";
-  const outputFileName = `${stem}_upscaled_${engineSuffix}${scale}x.png`;
+  const outputFileName = `${buildOutputStem(getSavedNameTemplate(), {
+    nombre: stem,
+    escala: scale,
+    modelo: model,
+  })}.png`;
 
   if (customOutputDir) {
     const sep = customOutputDir.includes("/") ? "/" : "\\";

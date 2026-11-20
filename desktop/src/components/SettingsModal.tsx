@@ -1,19 +1,27 @@
 import React, { useState, useEffect } from "react";
-import thirdPartyNotices from "../../../THIRD_PARTY_NOTICES.md?raw";
-import { LicenseNotices } from "./LicenseNotices";
 import {
   ServerHealth,
   LocalEngineInfo,
   APP_VERSION,
-  OFFICIAL_SITE_URL,
-  DONATIONS_URL,
-  BUYMEACOFFEE_URL,
-  AUTHOR_GITHUB_URL,
-  REPO_URL,
   OPENMODELDB_URL,
   HUGGINGFACE_URL,
   DOCS_REMOTE_SETUP_URL,
 } from "../services/types";
+import {
+  THEME_FAMILIES,
+  COLOR_MODES,
+  ThemePreference,
+  getSavedThemePreference,
+  applyThemePreference,
+  isSystemDark,
+} from "../services/theme";
+import {
+  DEFAULT_NAME_TEMPLATE,
+  buildOutputStem,
+  getSavedNameTemplate,
+  saveNameTemplate,
+  templateNeedsScaleHint,
+} from "../services/naming";
 import {
   checkServerHealth,
   checkLocalEngine,
@@ -37,11 +45,7 @@ import {
   ExternalLink,
   Download,
   FolderOpen,
-  Coffee,
-  Heart,
   Globe,
-  Github,
-  Info,
   Layers,
   UploadCloud,
   FileCode,
@@ -52,8 +56,11 @@ import {
   Trash2,
 } from "lucide-react";
 
+export type SettingsTab = "preferences" | "config" | "models";
+
 interface SettingsModalProps {
   isOpen: boolean;
+  initialTab?: SettingsTab;
   onClose: () => void;
   serverUrl: string;
   onSaveServerUrl: (url: string) => void;
@@ -61,15 +68,12 @@ interface SettingsModalProps {
   onSaveApiToken: (token: string) => void;
   serverHealth: ServerHealth | null;
   onRefreshHealth: () => void;
-  onCheckUpdates?: () => void;
-  isCheckingUpdate?: boolean;
   isProcessing?: boolean;
 }
 
-type TabType = "config" | "models" | "about";
-
 export const SettingsModal: React.FC<SettingsModalProps> = ({
   isOpen,
+  initialTab = "preferences",
   onClose,
   serverUrl,
   onSaveServerUrl,
@@ -77,11 +81,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onSaveApiToken,
   serverHealth,
   onRefreshHealth,
-  onCheckUpdates,
-  isCheckingUpdate,
   isProcessing = false,
 }) => {
-  const [activeTab, setActiveTab] = useState<TabType>("config");
+  const [activeTab, setActiveTab] = useState<SettingsTab>(initialTab);
+  const [themePref, setThemePref] = useState<ThemePreference>(() =>
+    getSavedThemePreference()
+  );
+  const [nameTemplate, setNameTemplate] = useState<string>(() => getSavedNameTemplate());
   const [tempUrl, setTempUrl] = useState(serverUrl);
   const [tempToken, setTempToken] = useState(apiToken);
   const [isTesting, setIsTesting] = useState(false);
@@ -102,6 +108,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   useEffect(() => {
     if (isOpen) {
+      setActiveTab(initialTab);
+      setThemePref(getSavedThemePreference());
+      setNameTemplate(getSavedNameTemplate());
       checkLocalEngine().then(setLocalEngineInfo).catch(() => {});
       setEngineInstallError(null);
       setEngineInstallSuccess(null);
@@ -109,7 +118,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       setPendingRemoval(null);
       setModelActionError(null);
     }
-  }, [isOpen]);
+  }, [isOpen, initialTab]);
 
   if (!isOpen) return null;
 
@@ -260,8 +269,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     onClose();
   };
 
-  const healthToDisplay = testResult || serverHealth;
+  const isSameSavedUrl = tempUrl.trim() === serverUrl.trim();
+  const healthToDisplay = testResult ?? (isSameSavedUrl ? serverHealth : null);
   const isOnline = healthToDisplay?.status === "ready";
+  const isUnverified = healthToDisplay === null;
 
   const formatOnnxTitle = (name: string) => {
     const lower = name.toLowerCase();
@@ -363,22 +374,30 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         <div className="modal-header">
           <div className="modal-title-row">
             <Cpu size={20} className="text-primary" />
-            <h3 className="modal-title">Configuración de motores</h3>
+            <h3 className="modal-title">Ajustes</h3>
           </div>
           <button className="modal-close-btn" onClick={onClose} title="Cerrar">
             <X size={18} />
           </button>
         </div>
 
-        {/* Tab Navigation Bar (M3 Expressive) */}
+        {/* Tab Navigation Bar: Preferencias, Configuración, Modelos */}
         <div className="settings-nav-tabs">
+          <button
+            type="button"
+            className={`settings-tab-btn ${activeTab === "preferences" ? "active" : ""}`}
+            onClick={() => setActiveTab("preferences")}
+          >
+            <Palette size={15} />
+            <span>Preferencias</span>
+          </button>
           <button
             type="button"
             className={`settings-tab-btn ${activeTab === "config" ? "active" : ""}`}
             onClick={() => setActiveTab("config")}
           >
-            <SlidersHorizontal size={15} />
-            <span>Configuración</span>
+            <Cpu size={15} />
+            <span>Motor</span>
           </button>
           <button
             type="button"
@@ -389,20 +408,205 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <span>Modelos</span>
             <span className="tab-count-badge">{DEFAULT_MODELS.length + installedModelIds.filter((id) => !DEFAULT_MODELS.some((model) => model.id.toLowerCase() === id.toLowerCase())).length}</span>
           </button>
-          <button
-            type="button"
-            className={`settings-tab-btn ${activeTab === "about" ? "active" : ""}`}
-            onClick={() => setActiveTab("about")}
-          >
-            <Info size={15} />
-            <span>Acerca de</span>
-          </button>
         </div>
 
         {/* Modal Body: Switch by Tab */}
         <div className="modal-body settings-tab-content">
           {/* ========================================================================= */}
-          {/* PESTAÑA 1: CONFIGURACIÓN (Inferencia Local vs Remoto)                     */}
+          {/* PESTAÑA 1: PREFERENCIAS (1. Tema  |  2. Modo de color  |  3. Nombre de archivos) */}
+          {/* ========================================================================= */}
+          {activeTab === "preferences" && (
+            <div className="settings-tab-pane animate-fade-in">
+              <div className="engine-info-callout">
+                <div className="engine-callout-header">
+                  <Palette size={15} className="text-primary" />
+                  <span>Apariencia y Tema</span>
+                </div>
+                <p className="engine-callout-desc">
+                  Elige el tema visual y el modo de color de la interfaz de forma independiente.
+                </p>
+              </div>
+
+              {/* Punto 1: Tema */}
+              <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                <span style={{ fontSize: "0.82rem", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.04em" }}>
+                  1. Tema
+                </span>
+                <div style={{ display: "grid", gap: "10px" }}>
+                  {THEME_FAMILIES.map((family) => {
+                    const isActive = themePref.family === family.id;
+                    const effectiveLight =
+                      themePref.mode === "light" ||
+                      (themePref.mode === "system" && !isSystemDark());
+                    const swatches = effectiveLight
+                      ? family.swatchesLight
+                      : family.swatchesDark;
+                    return (
+                      <button
+                        key={family.id}
+                        type="button"
+                        onClick={() => {
+                          const next = { ...themePref, family: family.id };
+                          setThemePref(next);
+                          applyThemePreference(next);
+                        }}
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          gap: "14px",
+                          width: "100%",
+                          padding: "13px 16px",
+                          borderRadius: "12px",
+                          border: isActive
+                            ? "1.5px solid var(--primary)"
+                            : "1px solid var(--border-subtle)",
+                          background: isActive
+                            ? "var(--bg-surface-hover)"
+                            : "var(--bg-surface-elevated)",
+                          color: "var(--text-main)",
+                          cursor: "pointer",
+                          textAlign: "left",
+                        }}
+                      >
+                        <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+                          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                            <strong style={{ fontSize: "0.95rem" }}>{family.name}</strong>
+                            {isActive && (
+                              <span
+                                style={{
+                                  fontSize: "0.72rem",
+                                  fontWeight: 700,
+                                  padding: "2px 8px",
+                                  borderRadius: "999px",
+                                  background: "var(--primary)",
+                                  color: family.id === "classic" ? "#ffffff" : "#000000",
+                                }}
+                              >
+                                Activo
+                              </span>
+                            )}
+                          </div>
+                          <span style={{ fontSize: "0.82rem", color: "var(--text-muted)" }}>
+                            {family.description}
+                          </span>
+                        </div>
+                        <div style={{ display: "flex", alignItems: "center", gap: "6px", flexShrink: 0 }}>
+                          {swatches.map((hex) => (
+                            <span
+                              key={hex}
+                              style={{
+                                width: "18px",
+                                height: "18px",
+                                borderRadius: "50%",
+                                background: hex,
+                                border: "1px solid rgba(128, 128, 128, 0.45)",
+                              }}
+                            />
+                          ))}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Punto 2: Modo de color */}
+              <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                <span style={{ fontSize: "0.82rem", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.04em" }}>
+                  2. Modo de color
+                </span>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: "10px" }}>
+                  {COLOR_MODES.map((mode) => {
+                    const isActive = themePref.mode === mode.id;
+                    return (
+                      <button
+                        key={mode.id}
+                        type="button"
+                        onClick={() => {
+                          const next = { ...themePref, mode: mode.id };
+                          setThemePref(next);
+                          applyThemePreference(next);
+                        }}
+                        style={{
+                          display: "flex",
+                          flexDirection: "column",
+                          alignItems: "flex-start",
+                          gap: "3px",
+                          padding: "11px 14px",
+                          borderRadius: "12px",
+                          border: isActive
+                            ? "1.5px solid var(--primary)"
+                            : "1px solid var(--border-subtle)",
+                          background: isActive
+                            ? "var(--bg-surface-hover)"
+                            : "var(--bg-surface-elevated)",
+                          color: "var(--text-main)",
+                          cursor: "pointer",
+                          textAlign: "left",
+                        }}
+                      >
+                        <strong style={{ fontSize: "0.9rem" }}>{mode.label}</strong>
+                        <span style={{ fontSize: "0.76rem", color: "var(--text-muted)" }}>
+                          {mode.description}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Punto 3: Nombre de los archivos reescalados */}
+              <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                <span style={{ fontSize: "0.82rem", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.04em" }}>
+                  3. Nombre de los archivos reescalados
+                </span>
+                <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+                  <input
+                    type="text"
+                    className="text-input"
+                    style={{ fontFamily: "var(--font-mono)", flex: 1 }}
+                    value={nameTemplate}
+                    spellCheck={false}
+                    placeholder={DEFAULT_NAME_TEMPLATE}
+                    onChange={(e) => {
+                      setNameTemplate(e.target.value);
+                      saveNameTemplate(e.target.value);
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className="btn-secondary test-btn"
+                    disabled={nameTemplate === DEFAULT_NAME_TEMPLATE}
+                    onClick={() => {
+                      setNameTemplate(DEFAULT_NAME_TEMPLATE);
+                      saveNameTemplate(DEFAULT_NAME_TEMPLATE);
+                    }}
+                  >
+                    <RefreshCw size={14} />
+                    <span>Restablecer</span>
+                  </button>
+                </div>
+                <span style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>
+                  Vista previa:{" "}
+                  <code style={{ fontFamily: "var(--font-mono)", color: "var(--text-main)" }}>
+                    {buildOutputStem(nameTemplate, { nombre: "foto", escala: 4, modelo: "realesrgan-x4plus" })}.png
+                  </code>
+                </span>
+                <span style={{ fontSize: "0.76rem", color: "var(--text-dim)" }}>
+                  Marcadores: <code>{"{nombre}"}</code> archivo original · <code>{"{escala}"}</code> número de mejora · <code>{"{modelo}"}</code> modelo usado.
+                </span>
+                {templateNeedsScaleHint(nameTemplate) && (
+                  <span style={{ fontSize: "0.78rem", color: "var(--accent-amber, #f59e0b)" }}>
+                    Sin <code>{"{nombre}"}</code> y <code>{"{escala}"}</code> los resultados pueden sobrescribirse entre sí.
+                  </span>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* ========================================================================= */}
+          {/* PESTAÑA 2: CONFIGURACIÓN (Inferencia Local vs Remoto)                     */}
           {/* ========================================================================= */}
           {activeTab === "config" && (
             <div className="settings-tab-pane animate-fade-in">
@@ -637,7 +841,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <div className="status-indicator-row">
                       <div className={`status-dot ${isOnline ? "online" : "offline"}`} />
                       <div className="status-text-group">
-                        {isOnline ? (
+                        {isUnverified ? (
+                          <>
+                            <span className="status-label">Conexión sin verificar</span>
+                            <span className="status-subtext">
+                              Pulsa «Probar» para comprobar si este servidor está disponible
+                            </span>
+                          </>
+                        ) : isOnline ? (
                           <>
                             <span className="status-label">Servidor Remoto Conectado</span>
                             <span className="status-subtext">Listo para inferencia acelerada</span>
@@ -651,7 +862,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       </div>
                     </div>
 
-                    {!isOnline && (
+                    {!isUnverified && !isOnline && (
                       <div className="offline-help-banner">
                         <span>
                           💡 <strong>Para servidor remoto:</strong> Verifica que la IP y puerto 8085 estén abiertos en el firewall del servidor Linux/VPS o consulta la{" "}
@@ -967,166 +1178,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </div>
                 </div>
               )}
-            </div>
-          )}
-
-          {/* ========================================================================= */}
-          {/* PESTAÑA 3: ACERCA DE (Información, Actualizaciones y Canales Oficiales)   */}
-          {/* ========================================================================= */}
-          {activeTab === "about" && (
-            <div className="settings-tab-pane animate-fade-in">
-              {/* Tarjeta Principal de la App */}
-              <div className="about-main-card">
-                <div className="about-icon-bubble-lg">
-                  <img
-                    src="/icon/icon.png"
-                    alt="Prisma Upscaler Logo"
-                    className="about-logo-img-lg"
-                  />
-                </div>
-                <div className="about-main-text">
-                  <h3 className="about-hero-name">Prisma Upscaler Desktop</h3>
-                  <p className="about-hero-tagline">
-                    Escalado espacial y neuronal para arte digital, anime y fotografía con aceleración por GPU.
-                  </p>
-                  <div className="about-badges-row">
-                    <span className="about-badge version">v{APP_VERSION}</span>
-                    <span className="about-badge platform">Windows 64-bit</span>
-                    <span className="about-badge license">Licencia MIT</span>
-                    <span className="about-badge author">biglexj © 2026</span>
-                  </div>
-                </div>
-              </div>
-
-              <details className="about-license-details">
-                <summary>Licencias y componentes de terceros</summary>
-                <LicenseNotices text={thirdPartyNotices} />
-              </details>
-
-              {/* Botón de Comprobación de Actualizaciones */}
-              {onCheckUpdates && (
-                <div className="about-updates-box">
-                  <div className="about-updates-info">
-                    <Sparkles size={16} className="text-primary" />
-                    <div>
-                      <span className="updates-title">Actualizaciones del Sistema</span>
-                      <span className="updates-subtext">Comprueba nuevas versiones y mejoras neuronales en GitHub Releases</span>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    className="btn-primary check-update-action-btn"
-                    onClick={() => {
-                      onClose();
-                      onCheckUpdates();
-                    }}
-                    disabled={isCheckingUpdate}
-                  >
-                    <RefreshCw
-                      size={14}
-                      className={isCheckingUpdate ? "animate-spin" : ""}
-                    />
-                    <span>
-                      {isCheckingUpdate ? "Comprobando…" : "Buscar actualizaciones"}
-                    </span>
-                  </button>
-                </div>
-              )}
-
-              {/* Sección Canónica de Apoyo y Donaciones Oficiales (Regla del Ecosistema) */}
-              <div className="about-support-section">
-                <div className="about-support-header">
-                  <Heart size={15} className="text-pink" />
-                  <h4>Apoyo Oficial & Canales de la Comunidad</h4>
-                </div>
-                <p className="about-support-desc">
-                  Prisma Upscaler es un proyecto de código abierto desarrollado con dedicación por <strong>biglexj</strong>. Si la aplicación te resulta útil en tus creaciones o flujos de trabajo, puedes apoyar el desarrollo continuo:
-                </p>
-
-                <div className="about-donation-grid">
-                  <a
-                    href={DONATIONS_URL}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="donation-card primary"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      handleOpenUrl(DONATIONS_URL);
-                    }}
-                    title="Donaciones directas vía Yape, Plin o transferencias"
-                  >
-                    <Heart size={18} className="text-pink" />
-                    <div className="donation-card-text">
-                      <strong>Donaciones Oficiales</strong>
-                      <span>Yape, Plin y transferencias directas</span>
-                    </div>
-                    <ExternalLink size={14} className="donation-ext-icon" />
-                  </a>
-
-                  <a
-                    href={BUYMEACOFFEE_URL}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="donation-card coffee"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      handleOpenUrl(BUYMEACOFFEE_URL);
-                    }}
-                    title="Apoyo internacional en Buy Me a Coffee"
-                  >
-                    <Coffee size={18} className="text-amber" />
-                    <div className="donation-card-text">
-                      <strong>Buy Me a Coffee</strong>
-                      <span>Apoyo para café y servidores</span>
-                    </div>
-                    <ExternalLink size={14} className="donation-ext-icon" />
-                  </a>
-                </div>
-
-                <div className="about-social-links-row">
-                  <a
-                    href={OFFICIAL_SITE_URL}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="about-social-chip"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      handleOpenUrl(OFFICIAL_SITE_URL);
-                    }}
-                  >
-                    <Globe size={14} />
-                    <span>biglexj.com</span>
-                  </a>
-
-                  <a
-                    href={AUTHOR_GITHUB_URL}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="about-social-chip"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      handleOpenUrl(AUTHOR_GITHUB_URL);
-                    }}
-                  >
-                    <Github size={14} />
-                    <span>@biglexj</span>
-                  </a>
-
-                  <a
-                    href={REPO_URL}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="about-social-chip"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      handleOpenUrl(REPO_URL);
-                    }}
-                  >
-                    <ExternalLink size={14} />
-                    <span>Repositorio Prisma Upscaler</span>
-                  </a>
-                </div>
-              </div>
             </div>
           )}
         </div>
