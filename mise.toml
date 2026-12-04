@@ -3,17 +3,17 @@
 
 [tasks.dev]
 raw_args = true
-description = "Ejecutar Prisma Upscaler GPUI en desarrollo (usa el argumento tauri para Tauri)"
+description = "Ejecutar Prisma Upscaler en desarrollo"
 file = "scripts/mise-task.ts"
 
 [tasks.build]
 raw_args = true
-description = "Compilar frontend y binarios Cargo sin generar instalador"
+description = "Compilar escritorio, CLI y servidor en modo release"
 file = "scripts/mise-task.ts"
 
 [tasks.check]
 raw_args = true
-description = "Verificar tipos del frontend de desktop/ y compilar la workspace Cargo"
+description = "Verificar la workspace Rust"
 file = "scripts/mise-task.ts"
 
 [tasks.test]
@@ -21,19 +21,9 @@ raw_args = true
 description = "Ejecutar las pruebas de la workspace Cargo"
 file = "scripts/mise-task.ts"
 
-[tasks.gpui]
+[tasks."build:desktop"]
 raw_args = true
-description = "Ejecutar la interfaz GPUI (GPUI Kit) de Prisma Upscaler"
-file = "scripts/mise-task.ts"
-
-[tasks."dev:gpui"]
-raw_args = true
-description = "Ejecutar la prueba de interfaz GPUI (GPUI Kit) en desktop-gpui/"
-file = "scripts/mise-task.ts"
-
-[tasks."build:gpui"]
-raw_args = true
-description = "Compilar la prueba de interfaz GPUI (GPUI Kit) con toolchain MSVC"
+description = "Compilar únicamente la aplicación de escritorio"
 file = "scripts/mise-task.ts"
 
 [tasks.release]

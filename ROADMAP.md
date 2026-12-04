@@ -6,6 +6,8 @@ Plan de trabajo, objetivos de producto y hoja de ruta estratégica de Prisma Ups
 
 ## 🔴 Pendientes activos
 
+- [ ] **Publicación de v2.0.0 (GPUI)**. Verificar instaladores y canal de actualizaciones. El código de escritorio se organiza en `src/` y usa la workspace Rust.
+
 - [ ] **Módulo Local para Prisma Media Station (Integración Ecosistema)**
   - Integración nativa de Prisma Upscaler en **Prisma** (reproductor y visor multimedia del ecosistema).
   - Arquitectura desacoplada: **Prisma Upscaler** actúa como panel de administración y configuración (servidor de IA, token de autenticación, modelo preferido, factores de escala por defecto), guardando el estado en la ruta compartida `%LOCALAPPDATA%\biglexj\prisma-upscaler\config.json`.

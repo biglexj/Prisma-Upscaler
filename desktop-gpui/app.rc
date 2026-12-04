@@ -1,3 +1,0 @@
-// GPUI carga el recurso de icono 1 para la ventana y la barra de tareas.
-// Se reutiliza el branding versionado, sin generar otra copia del icono.
-1 ICON "../assets/branding/icons/icon.ico"

@@ -5,6 +5,20 @@
 
 Set-StrictMode -Version Latest
 
+function Get-WorkspaceVersion([string]$Root) {
+    $manifest = Get-Content -LiteralPath (Join-Path $Root 'Cargo.toml') -Raw
+    $match = [regex]::Match($manifest, '(?m)^\[workspace\.package\]\s*\r?\nversion\s*=\s*"([^"]+)"')
+    if (-not $match.Success) { throw 'Falta la versión de la workspace en Cargo.toml.' }
+    return $match.Groups[1].Value
+}
+
+function Get-ReleaseTarget([string]$Root) {
+    $target = $env:CARGO_TARGET_DIR
+    if (-not $target) { $target = Join-Path $Root 'target' }
+    elseif (-not [IO.Path]::IsPathRooted($target)) { $target = Join-Path $Root $target }
+    return Join-Path $target 'release'
+}
+
 function Invoke-Checked {
     param(
         [Parameter(Mandatory)] [string]$Executable,
@@ -96,6 +110,18 @@ function Assert-PublishPreflight {
     }
 }
 
+function Get-ReleaseSha256([string]$Path) {
+    $algorithm = [Security.Cryptography.SHA256]::Create()
+    $stream = $null
+    try {
+        $stream = [IO.File]::OpenRead($Path)
+        return ([BitConverter]::ToString($algorithm.ComputeHash($stream))).Replace('-', '').ToLowerInvariant()
+    } finally {
+        if ($stream) { $stream.Dispose() }
+        $algorithm.Dispose()
+    }
+}
+
 function New-Sha256ChecksumFile {
     param(
         [Parameter(Mandatory)] [string]$Directory,
@@ -105,7 +131,7 @@ function New-Sha256ChecksumFile {
     $lines = foreach ($file in $Files) {
         $filePath = Join-Path $Directory $file
         if (Test-Path -LiteralPath $filePath) {
-            $hash = (Get-FileHash -LiteralPath $filePath -Algorithm SHA256).Hash.ToLowerInvariant()
+            $hash = Get-ReleaseSha256 $filePath
             "$hash  $file"
         }
     }

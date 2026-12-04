@@ -1,11 +1,12 @@
 # Componentes de terceros
 
-Prisma Upscaler incluye NVIDIA Image Scaling SDK 1.0.3 y AMD FidelityFX
-Super Resolution 1 (EASU/RCAS), bajo licencia MIT.
+Prisma Upscaler incluye NVIDIA Image Scaling SDK 1.0.3, AMD FidelityFX
+Super Resolution 1 (EASU/RCAS) y Arboard, bajo licencia MIT.
 
 - NVIDIA: Copyright(c) 2022 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 - AMD: Copyright (c) 2021 Advanced Micro Devices, Inc. All rights reserved.
 - Portabilidad de shaders: Copyright (c) 2014 Michal Drobot (for concepts used in "FLOAT APPROXIMATIONS").
+- Arboard: Copyright (c) 2022 The Arboard contributors.
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

@@ -21,6 +21,8 @@ use tower_http::trace::TraceLayer;
 #[derive(Clone)]
 struct AppState {
     spatial_devices: Arc<Vec<String>>,
+    hostname: Option<Arc<str>>,
+    os: Arc<str>,
     config: ServerConfig,
     upscaler: Arc<Upscaler>,
     semaphore: Arc<tokio::sync::Semaphore>,
@@ -60,6 +62,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let state = AppState {
         spatial_devices: Arc::new(prisma_upscaler_processing::spatial::adapters()),
+        hostname: std::fs::read_to_string("/proc/sys/kernel/hostname")
+            .ok()
+            .or_else(|| std::env::var("COMPUTERNAME").ok())
+            .map(|nombre| Arc::from(nombre.trim()))
+            .filter(|nombre: &Arc<str>| !nombre.is_empty()),
+        os: Arc::from(nombre_sistema()),
         semaphore: Arc::new(tokio::sync::Semaphore::new(config.max_concurrency)),
         active_jobs: Arc::new(AtomicUsize::new(0)),
         upscaler,
@@ -89,6 +97,24 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+fn nombre_sistema() -> String {
+    match std::env::consts::OS {
+        "linux" => std::fs::read_to_string("/etc/os-release")
+            .or_else(|_| std::fs::read_to_string("/usr/lib/os-release"))
+            .ok()
+            .and_then(|texto| {
+                texto.lines()
+                    .find_map(|linea| linea.strip_prefix("PRETTY_NAME="))
+                    .map(|nombre| nombre.trim().trim_matches(['"', '\'']).to_owned())
+                    .filter(|nombre| !nombre.is_empty())
+            })
+            .unwrap_or_else(|| "Linux".into()),
+        "windows" => "Windows".into(),
+        "macos" => "macOS".into(),
+        otro => otro.into(),
+    }
+}
+
 async fn health_check(State(state): State<AppState>) -> impl IntoResponse {
     let binary_exists = std::path::Path::new(&state.config.upscayl_bin).exists();
     let models_exist = std::path::Path::new(&state.config.models_dir).exists();
@@ -97,6 +123,8 @@ async fn health_check(State(state): State<AppState>) -> impl IntoResponse {
         "status": if (binary_exists && models_exist) || !state.spatial_devices.is_empty() { "ready" } else { "degraded" },
         "service": "prisma-upscaler-server",
         "version": env!("CARGO_PKG_VERSION"),
+        "hostname": state.hostname.as_deref(),
+        "os": state.os.as_ref(),
         "gpu_id": state.config.gpu_id,
         "active_jobs": state.active_jobs.load(Ordering::Relaxed),
         "max_concurrency": state.config.max_concurrency,

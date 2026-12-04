@@ -1,5 +1,5 @@
 ; ============================================================================
-; identity.iss - Prisma Upscaler (aplicacion de escritorio, Tauri v2)
+; identity.iss - Prisma Upscaler (aplicacion de escritorio GPUI)
 ; ----------------------------------------------------------------------------
 ; Datos reales de la app. MyAppId debe permanecer estable entre versiones:
 ; es la clave con la que Inno Setup reconoce la instalacion anterior y la

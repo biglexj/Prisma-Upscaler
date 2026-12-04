@@ -1,6 +1,5 @@
 /target
 **/*.rs.bk
-Cargo.lock
 
 # Runtime temp files
 temp/
@@ -12,7 +11,6 @@ temp/
 config.toml
 config.local.toml
 engine/
-desktop/src-tauri/engine/
 
 # Frontend & Node
 node_modules/
@@ -28,8 +26,3 @@ dist/
 # flujo oficial de publicación y debe viajar con el repositorio.
 /release/
 /bin/
-
-# Artefactos de la prueba de interfaz GPUI (crate independiente)
-/desktop-gpui/target/
-/desktop-gpui/target-*/
-

@@ -1,6 +1,6 @@
 [package]
 name = "prisma-upscaler-cli"
-version = "1.0.2"
+version.workspace = true
 edition = "2021"
 authors = ["biglexj"]
 license = "MIT"
@@ -19,4 +19,4 @@ colored = "2.1"
 tempfile = "3"
 
 [target.'cfg(windows)'.build-dependencies]
-tauri-winres = "0.3"
+embed-resource = "3.0"

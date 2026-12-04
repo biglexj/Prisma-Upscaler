@@ -29,7 +29,7 @@ cargo build --release -p prisma-upscaler-server -p prisma-upscaler-cli
 Se generan `target/release/prisma-upscaler-server` y
 `target/release/prisma-upscaler-cli` (`.exe` en Windows). Hay que compilarlos
 para el sistema del servidor: los ejecutables Windows no funcionan en Linux.
-No se compila Tauri ni se necesita Node para estos dos paquetes.
+Estos dos paquetes se compilan sin la interfaz de escritorio ni Node.
 
 Al copiar fuentes para compilar, incluye `processing/`, `cli/`, `server/`,
 `Cargo.toml` y `THIRD_PARTY_NOTICES.md`; conserva también el resto del workspace
@@ -146,7 +146,7 @@ pasadas para escalas mayores de 2, pues su escalado oficial admite como máximo
 GPU conserva alfa mediante muestreo bilineal.
 
 Las pruebas reales locales usan AMD Radeon 780M. El servidor RTX 3050/Linux,
-Visual Enhancer y el flujo completo en la app Tauri instalada siguen pendientes
+Visual Enhancer y el flujo completo en la app GPUI instalada siguen pendientes
 de validación. Véase [el registro de pruebas](../process/active/2026-10-04_multivendor-engines/VALIDATION.md).
 
 Fuentes: [NVIDIA Image Scaling](https://github.com/NVIDIAGameWorks/NVIDIAImageScaling),

@@ -1,6 +1,6 @@
 # Guía de Despliegue, Instalación y Conexión — Prisma Upscaler
 
-> **Arquitectura Híbrida Multiplataforma**: Prisma Upscaler está diseñado para ser flexible y desacoplado. La interfaz gráfica nativa (Tauri v2 + React 19) y el cliente de terminal (CLI en Rust) actúan como clientes ultraligeros que pueden conectarse indistintamente a un **motor local en tu propia PC** o a un **servidor remoto / VPS con GPU en la nube o en tu red local**.
+> **Arquitectura Híbrida Multiplataforma**: Prisma Upscaler está diseñado para ser flexible y desacoplado. La interfaz gráfica nativa (GPUI en Windows) y el cliente de terminal (CLI en Rust) actúan como clientes ultraligeros que pueden conectarse indistintamente a un **motor local en tu propia PC** o a un **servidor remoto / VPS con GPU en la nube o en tu red local**.
 
 ---
 
@@ -29,7 +29,7 @@
 ```
 ┌─────────────────────────────────────────────────────────────┐
 │                 CLIENTE (Windows / Linux)                   │
-│  • Prisma Upscaler Desktop GUI (Tauri v2 + React 19)        │
+│  • Prisma Upscaler Desktop GUI (GPUI en Windows)        │
 │  • Prisma Upscaler CLI (Rust Nativo)                        │
 └──────────────────────────────┬──────────────────────────────┘
                                │

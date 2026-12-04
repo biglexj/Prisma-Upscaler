@@ -62,4 +62,9 @@ Biglex orienta la continuación hacia GPUI y fija 2.0.0 como versión de esta GU
 - Añadir el modo por lotes sobre los mismos motores de `processing`, con selector real de carpetas, estados por imagen y parada después de la imagen en curso.
 - Reutilizar la protección de eliminación de modelos de la GUI anterior mediante un módulo compartido en `processing`; mantener su contrato.
 
-La GUI Tauri y las tareas de empaquetado existentes siguen sirviendo de referencia. Esta continuación no publica una release ni cambia todavía el empaquetado a GPUI.
+La GUI Tauri y las tareas de empaquetado existentes sirvieron de referencia durante la evaluación.
+
+## Consolidación de la aplicación de escritorio
+
+El prototipo pasa a `src/` en la rama principal. La distribución de 2.0.0 compila la workspace Rust y empaqueta GPUI con Inno Setup. La rama `v-tauri` queda como referencia histórica con su propio `mise dev`.
+

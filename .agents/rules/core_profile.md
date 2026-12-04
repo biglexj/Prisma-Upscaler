@@ -7,7 +7,7 @@ trigger: always_on
 - Última revisión: 2026-10-04
 - Tipo principal: `desktop` (`Docs/types/desktop`), `cli` (`Docs/types/cli`), `server` (`Docs/types/backend`)
 - Plataformas: `windows` (`Docs/platforms/windows`), `linux` (`Docs/platforms/linux`)
-- Stack: `react`, `typescript`, `tauri`, `rust`, `axum` (`Docs/stacks/react`, `Docs/stacks/rust`)
+- Stack: GPUI, Rust y Axum (`Docs/stacks/rust`)
 - Funciones activas: `ai-models`, `auto-updater`, `installer`, `design-system`
 
 ## Regla de selección
@@ -17,7 +17,7 @@ Antes de aplicar la Documentación Core, consultar únicamente:
 1. Las reglas globales pertinentes (`Docs/global`).
 2. El tipo principal en `Docs/types/desktop` y `Docs/types/backend`.
 3. Las plataformas distribuidas en `Docs/platforms/windows` y `Docs/platforms/linux`.
-4. El stack utilizado en `Docs/stacks/rust` y `Docs/stacks/react`.
+4. El stack utilizado en `Docs/stacks/rust`.
 5. Las funciones realmente adoptadas en `Docs/features` (`ai-models`, `auto-updater`, `installer`).
 
 ## Documentos Core seleccionados
@@ -31,7 +31,6 @@ Antes de aplicar la Documentación Core, consultar únicamente:
 - `Docs/types/desktop`
 - `Docs/platforms/windows`
 - `Docs/platforms/linux`
-- `Docs/stacks/react`
 - `Docs/stacks/rust`
 - `Docs/features/ai-models`
 - `Docs/features/auto-updater`

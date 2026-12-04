@@ -1,5 +1,5 @@
-; ============================================================================
-; setup.iss - Instalador de Windows de Prisma Upscaler (escritorio, Tauri v2)
+﻿; ============================================================================
+; setup.iss - Instalador de Windows de Prisma Upscaler (escritorio, GPUI)
 ; ----------------------------------------------------------------------------
 ; Plantilla compartida: Biglex Modern 2.0
 ;   D:\Proyectos\biglexj\Scripts\tools\inno\BiglexModern.iss
@@ -7,7 +7,7 @@
 ; junto a este archivo. No se referencia ninguna ruta de la carpeta compartida.
 ;
 ; Payload: la carpeta "app\" que prepara packaging\windows\build-installer.ps1
-; con el ejecutable compilado por Tauri (bun run tauri build --no-bundle).
+; con el ejecutable GPUI de la workspace Cargo.
 ;
 ; Compilar a mano (deja el .exe en ..\..\release):
 ;   & "D:\Proyectos\biglexj\Scripts\tools\InnoSetup\ISCC.exe" setup.iss
@@ -79,7 +79,6 @@ spanish.ClickFinish=Pulsa Finalizar para cerrar el instalador.
 
 [CustomMessages]
 spanish.RunApp=Ejecutar {#MyAppName}
-spanish.WebView2Missing=No se pudo instalar automáticamente el runtime de WebView2, que es necesario para ejecutar {#MyAppName}. Descárgalo desde https://go.microsoft.com/fwlink/p/?LinkId=2124703 e instálalo antes de abrir la aplicación.
 
 [Files]
 ; Extraído explícitamente por la UI; al principio para evitar descomprimir payload solid.
@@ -103,50 +102,6 @@ Filename: "{win}\explorer.exe"; Parameters: """{app}\{#MyAppExe}"""; WorkingDir:
 #include "BiglexModernUI.iss"
 
 [Code]
-const
-  WebView2ClientGuid = '{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}';
-  WebView2SetupUrl = 'https://go.microsoft.com/fwlink/p/?LinkId=2124703';
-
-{ El runtime de WebView2 lo instalaba el NSIS de Tauri al instalar. Inno no
-  empaqueta ese runtime, asi que se comprueba y se instala en silencio. }
-function WebView2RuntimePresent(): Boolean;
-var
-  Version: String;
-begin
-  Result :=
-    (RegQueryStringValue(HKEY_LOCAL_MACHINE,
-      'SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\' + WebView2ClientGuid,
-      'pv', Version) and (Version <> '')) or
-    (RegQueryStringValue(HKEY_LOCAL_MACHINE,
-      'SOFTWARE\Microsoft\EdgeUpdate\Clients\' + WebView2ClientGuid,
-      'pv', Version) and (Version <> ''));
-end;
-
-procedure EnsureWebView2Runtime();
-var
-  SetupFile: String;
-  Downloaded: Int64;
-  ResultCode: Integer;
-begin
-  if WebView2RuntimePresent() then Exit;
-  SetupFile := ExpandConstant('{tmp}\MicrosoftEdgeWebview2Setup.exe');
-  Downloaded := 0;
-  try
-    Downloaded := DownloadTemporaryFile(WebView2SetupUrl,
-      'MicrosoftEdgeWebview2Setup.exe', '', nil);
-  except
-    Downloaded := 0;
-  end;
-  if (Downloaded <= 0) or not FileExists(SetupFile) then
-  begin
-    MsgBox(CustomMessage('WebView2Missing'), mbError, MB_OK);
-    Exit;
-  end;
-  if not Exec(SetupFile, '/silent /install', '', SW_HIDE,
-    ewWaitUntilTerminated, ResultCode) then
-    MsgBox(CustomMessage('WebView2Missing'), mbError, MB_OK);
-end;
-
 procedure InitializeWizard();
 begin
   ModernInitialize;
@@ -162,13 +117,6 @@ begin
   Result := ModernNextButtonClick(CurPageID);
 end;
 
-procedure CurStepChanged(CurStep: TSetupStep);
-begin
-  if CurStep = ssPostInstall then
-    EnsureWebView2Runtime();
-end;
-
-[Code]
 procedure CancelButtonClick(CurPageID: Integer; var Cancel, Confirm: Boolean);
 begin
   ModernCancelButtonClick(CurPageID, Cancel, Confirm);

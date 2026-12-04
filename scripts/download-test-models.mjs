@@ -1,8 +1,9 @@
 import fs from "fs";
 import path from "path";
 import { pipeline } from "stream/promises";
+import { fileURLToPath } from "node:url";
 
-const MODELS_DIR = "D:\\Proyectos\\biglexj\\prisma-upscaler\\desktop\\src-tauri\\engine\\models";
+const MODELS_DIR = fileURLToPath(new URL("../engine/models/", import.meta.url));
 
 if (!fs.existsSync(MODELS_DIR)) {
   fs.mkdirSync(MODELS_DIR, { recursive: true });

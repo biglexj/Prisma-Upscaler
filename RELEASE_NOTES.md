@@ -2,6 +2,29 @@
 
 Registro histórico de cambios y versiones del proyecto Prisma Upscaler.
 
+## [2.0.0] - 2026-11-28
+
+### Resumen
+Lanzamiento estable v2.0.0 de Prisma Upscaler con nueva interfaz nativa de escritorio en **GPUI** (`src/`), arquitectura Rust unificada en toda la workspace (`prisma-upscaler-desktop`, `processing`, `cli`, `server`) e instalador oficial de Windows con **Inno Setup** sin dependencia de WebView2. La interfaz anterior en Tauri v2 + React 19 se conserva como referencia histórica en la rama `v-tauri` (`v1.0.2`).
+
+### Novedades y Mejoras
+- **Interfaz Nativa en GPUI (`src/`)**:
+  - Escritorio compilado directamente en Rust con GPUI y GPUI Kit, eliminando la capa WebView2 y el bundle frontend separado.
+  - Módulos separados por responsabilidad en interfaz (`src/ui/`), capacidades (`src/features/`) y plataforma Windows (`src/platform/`).
+  - Interfaz fluida sin bloqueos durante y después de la inferencia (local o en servidor GPU remoto), con fondo desenfocado asíncrono, limpieza explícita de texturas GPU y consultas de ajustes en segundo plano.
+- **Visor y Comparador Interactivo**:
+  - Comparador antes/después con divisor arrastrable, zoom centrado en el cursor, desplazamiento, modos ajustar/rellenar y vistas previas progresivas en dos etapas aceleradas con Windows Imaging Component (WIC).
+  - Pegado (`Ctrl+V`) y copia directa de imágenes al portapapeles de Windows (`Ctrl+C`), además de reemplazo inmediato arrastrando otra imagen sobre el visor.
+- **Tematización y Preferencias**:
+  - Soporte para los temas **Aurora** (acento Ely turquesa `#00C9B9`) y **Prisma Clásico** (acento índigo), con selector independiente de modo **Automático** (sigue a Windows), **Claro** y **Oscuro**, más control de efectos visuales.
+  - Nombres de archivo de salida configurables desde **Preferencias** (por defecto `{nombre}-prisma-upscaler-x{escala}`, con marcadores `{nombre}`, `{escala}`, `{modelo}`).
+- **Ajustes, Motores y «Acerca de»**:
+  - Diálogo de ajustes organizado en **Preferencias**, **Motor** (modo local NCNN Vulkan / NIS / AMD FSR 1 o servidor remoto Axum) y **Modelos**, más selector rápido en cabecera adaptado al contenido.
+  - Ventana **Acerca de** independiente con licencias de terceros, canales oficiales y comprobación de actualizaciones (canal verificable HTTPS + comparación con la ficha oficial).
+- **Procesamiento por Lotes y Distribución**:
+  - Cola por lotes sobre carpetas completas con detección de colisiones de nombre antes de iniciar y parada ordenada tras la imagen en curso.
+  - Distribución oficial para Windows x64 mediante Inno Setup (`Prisma_Upscaler_2.0.0-setup.exe`, `Prisma_Upscaler_CLI_2.0.0-setup.exe`) y `SHA256SUMS.txt` en `release/`.
+
 ## [1.0.2] - 2026-11-03
 
 ### Resumen

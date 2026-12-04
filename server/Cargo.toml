@@ -1,6 +1,6 @@
 [package]
 name = "prisma-upscaler-server"
-version = "1.0.2"
+version.workspace = true
 edition = "2021"
 authors = ["biglexj"]
 license = "MIT"
